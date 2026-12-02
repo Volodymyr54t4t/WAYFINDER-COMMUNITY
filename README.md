@@ -67,6 +67,26 @@ The existing places table is extended by migration 002_accessibility_map.sql to 
 | POST /api/places/:id/issues | Report a problem with a place | Signed-in; CSRF |
 | GET /api/geocode?q=... | Search Ukrainian addresses via HeiGIT Pelias | Public; rate limited |
 
+## Community reports and moderation (migration 003)
+
+Run `npm run migrate` after configuring the PostgreSQL connection. Reports accept up to five JPEG, PNG or WebP photos (5 MB each), coordinates, an optional address and linked accessibility place. New reports start as `new`. Moderation roles are `moderator` and `admin`; promote a trusted account with `UPDATE users SET role='moderator' WHERE email='...';` using a protected database console. Do not expose that database console to the public.
+
+| Method and path | Purpose | Access |
+| --- | --- | --- |
+| GET /api/reports | Filter reports by bbox, category, status, date, search, and sort | Public |
+| GET /api/reports/mine | List the signed-in user's reports | Signed-in |
+| POST /api/reports | Create a report, photos, initial history event and notification | Signed-in; CSRF; rate limited |
+| GET /api/reports/:id | Read report and public status history | Public |
+| GET /api/reports/:id/history | Read full history including internal notes | Moderator/admin |
+| PATCH /api/reports/:id/status | Apply an allowed status transition with explanation | Moderator/admin; CSRF |
+| POST /api/reports/:id/moderation-notes | Add an internal moderation note | Moderator/admin; CSRF |
+| POST /api/reports/:id/replies | Reply when the report asks for more information | Report author; CSRF |
+| GET /api/notifications | Read the signed-in user's notification inbox | Signed-in |
+| PATCH /api/notifications/read-all | Mark inbox notifications as read | Signed-in; CSRF |
+| PATCH /api/notifications/:id/read | Mark one owned notification as read | Signed-in; CSRF |
+
+Allowed report statuses are `new`, `review`, `confirmed`, `handed_off`, `needs_info`, `resolved`, and `rejected`. The API checks each transition, writes a history event, and notifies the report author. Report creation requires an `idempotency_key` UUID in multipart form data to avoid repeat submissions. Photos are checked by MIME type and file signature and metadata text is escaped by the frontend.
+
 The map uses the standard HTTPS OSM tile service with visible attribution. It loads tiles only for the active viewport, does not prefetch tiles, and lets the browser honor tile cache headers. For production, assess an OSM tile provider or self-hosting if traffic grows.
 
 ## Manual map check
