@@ -13,7 +13,7 @@ A single-repository civic accessibility platform. It combines a responsive Ukrai
 2. Copy `.env.example` to `.env` and set `DATABASE_URL` and a random `SESSION_SECRET` of at least 32 characters.
 3. Install dependencies with `npm install`.
 4. Apply all pending SQL migrations with `npm run migrate`.
-5. Add OPENROUTESERVICE_API_KEY to .env to enable server-side address search. The key is never sent to the browser.
+5. Set `OPENROUTESERVICE_API_KEY` in `.env` to enable server-side address search and route planning. The key is never sent to the browser.
 6. Start the app using npm run dev (development) or npm start.
 7. Open http://localhost:3000.
 
@@ -28,12 +28,13 @@ The Express process serves both the website and `/api` routes. Uploaded images a
 | `PORT` | No | HTTP port; defaults to `3000` |
 | `NODE_ENV` | No | Use `production` to enable secure session cookies |
 | `TRUST_PROXY` | No | Set `true` only behind a trusted HTTPS reverse proxy |
-| `OPENROUTESERVICE_API_KEY` | For address search | Server-side key for HeiGIT/OpenRouteService Pelias geocoding |
+| `OPENROUTESERVICE_API_KEY` | For address search and route planning | Server-side HeiGIT/OpenRouteService key; never sent to the browser |
 
 ## Pages
 
 - `/` Overview and live counts from community records
 - `/map` Leaflet map with OpenStreetMap tiles and database-backed markers
+- `/routes` pedestrian route alternatives with a privacy-preserving comparison to nearby, verified community observations
 - `/places` accessibility places, search and add form
 - `/reports` obstacle reports and photo upload
 - `/community` community contribution overview
@@ -127,3 +128,18 @@ Reputation rules: +10 for a place verified by a moderator, +4 for a report confi
 | PATCH /api/community/moderation/comments/:id | Hide, restore or remove a comment | Moderator/admin; CSRF |
 
 Pages: `/community`, `/achievements`, `/members/:username`, and the expanded `/account` dashboard. New registrations receive a privacy-aware profile row and stable generated username automatically.
+
+## Accessible route planning
+
+Open `/routes` to choose an origin and destination using the existing server-side address lookup, or set the origin from browser geolocation after pressing the location button. Geolocation is never requested automatically. The Express API sends a POST request to `https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson`; coordinates are ordered `[longitude, latitude]`, and the OpenRouteService key stays on the server. The page displays OSM tiles with attribution and lets users compare alternatives.
+
+The route overlay is matched against existing `places` and active `reports` within 35 m and 45 m of the route line respectively. Only places marked confirmed within the last 180 days count as verified supportive infrastructure. New, under-review, stale, and rejected place records are never presented as verified; rejected records are omitted. Active community reports are shown as reports, not confirmed physical facts. Completeness is reported as high only when recent verified observations appear on at least 70% of 500 m route sections, with at least two observations and no active reports; partial/insufficient labels describe database coverage, never safety.
+
+Mobility settings affect only relative comparison of available records; they are not sent as constraints to OpenRouteService. Stair avoidance can only respond to existing report/obstacle text that explicitly mentions stairs. The provider still returns ordinary `foot-walking` routes, so no option guarantees step-free access. Planned origin, destination and route history are not stored. When someone explicitly reports a route problem, the selected point is stored as the location of a normal community report.
+
+| Method and path | Purpose | Access |
+| --- | --- | --- |
+| POST `/api/routes/plan` | Fetch up to three pedestrian alternatives and compare nearby places/reports | Public; CSRF; rate limited |
+| POST `/api/routes/feedback` | Submit a route barrier as a standard community report | Signed-in; CSRF; rate limited |
+
+Route planning requires `OPENROUTESERVICE_API_KEY`. Run `npm test` for mocked OpenRouteService and persistence-flow checks. The tests do not spend provider quota or write to a real database. For a live smoke check, run the app with the key configured and request a short route in `/routes`; provider access or quota errors are shown to the user without exposing the key.
