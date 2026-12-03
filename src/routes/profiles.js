@@ -1,0 +1,31 @@
+const express=require('express');
+const rateLimit=require('express-rate-limit');
+const {body,validationResult}=require('express-validator');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {pool,query}=require('../lib/db');
+const {requireAuth}=require('../middleware/auth');
+const {imageUpload,verifyImages,removeUploadedFiles,uploadDir}=require('../lib/image-upload');
+const router=express.Router();
+const writeLimit=rateLimit({windowMs:15*60*1000,limit:12,standardHeaders:true,legacyHeaders:false,message:{error:'Забагато змін профілю. Спробуйте пізніше.'}});
+const profileSelect=`SELECT u.id,u.display_name,u.created_at,p.username,p.avatar_path,p.bio,p.city,p.show_city,p.profile_visibility,p.reputation_score,
+ (SELECT count(*)::int FROM places x WHERE x.created_by=u.id) AS places_count,
+ (SELECT count(*)::int FROM reports x WHERE x.created_by=u.id) AS reports_count,
+ (SELECT count(*)::int FROM places x WHERE x.created_by=u.id AND x.verification_status='confirmed') AS confirmed_places,
+ (SELECT count(*)::int FROM reputation_transactions x WHERE x.user_id=u.id) AS useful_contributions,
+ COALESCE((SELECT json_agg(json_build_object('slug',a.slug,'name',a.name,'description',a.description,'awarded_at',ua.awarded_at) ORDER BY a.sort_order)
+   FROM user_achievements ua JOIN achievements a ON a.id=ua.achievement_id WHERE ua.user_id=u.id),'[]'::json) AS achievements
+ FROM users u JOIN user_profiles p ON p.user_id=u.id`;
+function validate(req,res,next){const errors=validationResult(req);if(!errors.isEmpty()){removeUploadedFiles(req).catch(()=>{});return res.status(400).json({error:errors.array()[0].msg})}next()}
+router.get('/me',requireAuth,async(req,res,next)=>{try{const {rows}=await query(`${profileSelect} WHERE u.id=$1`,[req.session.user.id]);const activity=await query("SELECT id,event_type,description,place_id,report_id,created_at FROM community_events WHERE actor_id=$1 ORDER BY created_at DESC LIMIT 20",[req.session.user.id]);const comments=await query("SELECT c.id,c.event_id,c.content,c.status,c.created_at,e.description AS activity FROM community_comments c JOIN community_events e ON e.id=c.event_id WHERE c.author_id=$1 ORDER BY c.created_at DESC LIMIT 20",[req.session.user.id]);res.json({profile:rows[0],activity:activity.rows,comments:comments.rows})}catch(e){next(e)}});
+router.patch('/me',requireAuth,writeLimit,imageUpload.single('avatar'),verifyImages,
+ body('display_name').optional().trim().isLength({min:2,max:80}).withMessage('Ім’я має містити від 2 до 80 символів.'),
+ body('username').optional().trim().toLowerCase().matches(/^[a-z0-9_]{3,24}$/).withMessage('Username: 3–24 латинських літер, цифр або підкреслень.'),
+ body('bio').optional().trim().isLength({max:280}).withMessage('Опис має бути до 280 символів.'),
+ body('city').optional().trim().isLength({max:100}).withMessage('Назва міста має бути до 100 символів.'),
+ body('profile_visibility').optional().isIn(['public','members','private']).withMessage('Оберіть приватність профілю.'),
+ body('show_city').optional().isBoolean().withMessage('Перевірте налаштування показу міста.'),validate,async(req,res,next)=>{
+ const client=await pool.connect();let previousAvatar=null;try{await client.query('BEGIN');const before=await client.query('SELECT avatar_path FROM user_profiles WHERE user_id=$1 FOR UPDATE',[req.session.user.id]);if(!before.rows[0]){await client.query('ROLLBACK');return res.status(404).json({error:'Профіль не знайдено.'})}previousAvatar=before.rows[0].avatar_path;const avatar=req.file?'/uploads/'+path.basename(req.file.filename):previousAvatar;await client.query(`UPDATE users SET display_name=COALESCE($1,display_name) WHERE id=$2`,[req.body.display_name||null,req.session.user.id]);await client.query(`UPDATE user_profiles SET username=COALESCE($1,username),bio=COALESCE($2,bio),city=COALESCE($3,city),profile_visibility=COALESCE($4,profile_visibility),show_city=COALESCE($5::boolean,show_city),avatar_path=$6,updated_at=now() WHERE user_id=$7`,[req.body.username||null,req.body.bio===undefined?null:req.body.bio,req.body.city===undefined?null:req.body.city,req.body.profile_visibility||null,req.body.show_city===undefined?null:req.body.show_city==='true'||req.body.show_city===true,avatar,req.session.user.id]);await client.query('SELECT wayfinder_evaluate_achievements($1)',[req.session.user.id]);await client.query('COMMIT');if(req.file&&previousAvatar)await fs.unlink(path.join(uploadDir,path.basename(previousAvatar))).catch(()=>{});const {rows}=await query(`${profileSelect} WHERE u.id=$1`,[req.session.user.id]);req.session.user.display_name=rows[0].display_name;res.json({profile:rows[0]})}catch(e){await client.query('ROLLBACK').catch(()=>{});await removeUploadedFiles(req);if(e.code==='23505')return res.status(409).json({error:'Цей username уже зайнятий.'});next(e)}finally{client.release()}});
+router.delete('/me/avatar',requireAuth,writeLimit,async(req,res,next)=>{try{const before=await query('SELECT avatar_path FROM user_profiles WHERE user_id=$1',[req.session.user.id]);if(!before.rows.length)return res.status(404).json({error:'Профіль не знайдено.'});await query('UPDATE user_profiles SET avatar_path=NULL,updated_at=now() WHERE user_id=$1',[req.session.user.id]);if(before.rows[0].avatar_path)await fs.unlink(path.join(uploadDir,path.basename(before.rows[0].avatar_path))).catch(()=>{});res.json({ok:true})}catch(e){next(e)}});
+router.get('/:username([a-z0-9_]{3,24})',async(req,res,next)=>{try{const {rows}=await query(`${profileSelect} WHERE p.username=$1`,[req.params.username]);const p=rows[0];if(!p)return res.status(404).json({error:'Профіль не знайдено.'});const isOwner=req.session.user?.id===p.id;if(p.profile_visibility==='private'&&!isOwner)return res.status(404).json({error:'Профіль недоступний.'});if(p.profile_visibility==='members'&&!req.session.user)return res.status(401).json({error:'Увійдіть, щоб переглянути цей профіль.'});if(!p.show_city&&!isOwner)p.city='';const events=await query(`SELECT id,event_type,description,place_id,report_id,created_at FROM community_events WHERE actor_id=$1 AND event_type<>'achievement_earned' ORDER BY created_at DESC LIMIT 10`,[p.id]);res.json({profile:p,activity:events.rows})}catch(e){next(e)}});
+module.exports=router;

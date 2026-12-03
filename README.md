@@ -97,3 +97,33 @@ The map uses the standard HTTPS OSM tile service with visible attribution. It lo
 4. Choose Add object, click its location on the map, fill the form, and save. The new marker should say New until explicitly confirmed or moderated.
 5. Open its marker to inspect photos and status, submit a problem report, then confirm currentness.
 6. Use the owner account or admin-only moderation endpoint to edit/delete. The API returns 401 without sign-in, 403 for disallowed roles or missing CSRF, and validates coordinates and image contents.
+
+
+## Community profiles, feed and reputation (migration 004)
+
+Migration 004 adds public/member/private profile settings, unique usernames, avatar storage metadata, event-driven community feed entries, moderated comments and reports, one-reaction-per-user records, idempotent reputation transactions, and earned achievements. Profile city and identity details are omitted according to profile privacy. New actions come from PostgreSQL triggers on real place/report status changes; reactions and unverified submissions do not award points.
+
+Reputation rules: +10 for a place verified by a moderator, +4 for a report confirmed by a moderator, +6 when that report is marked resolved, and +2 for a reporter clarification accepted back into review. Each source action can award at most once. Current month rankings use reputation transactions created since month start.
+
+| Method and path | Purpose | Access |
+| --- | --- | --- |
+| GET /api/profiles/me | Read own profile and activity | Signed-in |
+| PATCH /api/profiles/me | Edit name, username, bio, city, privacy and upload avatar | Signed-in; CSRF |
+| DELETE /api/profiles/me/avatar | Remove own avatar | Signed-in; CSRF |
+| GET /api/profiles/:username | Read a profile respecting its visibility | Public/member/owner |
+| GET /api/community/feed?page=&limit=&type=&city= | Paginated activity feed | Public with privacy filtering |
+| GET /api/community/leaderboard?period=all\|month&city= | Ranked public profiles | Public |
+| GET /api/community/achievements | Achievement catalog and current-user earned state | Public |
+| GET /api/community/rules | Reputation point rules | Public |
+| GET /api/community/events/:id/comments | Read activity comments | Privacy filtered |
+| POST /api/community/events/:id/comments | Comment or reply | Signed-in; CSRF; rate limited |
+| PATCH /api/community/comments/:id | Edit own comment | Author; CSRF |
+| DELETE /api/community/comments/:id | Remove own comment | Author; CSRF |
+| POST/DELETE /api/community/events/:id/reactions | Set or remove one reaction | Signed-in; CSRF |
+| POST /api/community/comments/:id/reports | Report a comment | Signed-in; CSRF; rate limited |
+| POST /api/community/events/:id/reports | Report an activity | Signed-in; CSRF; rate limited |
+| GET /api/community/moderation/reports | Review pending reports | Moderator/admin |
+| PATCH /api/community/moderation/reports/:id | Dismiss or hide reported content | Moderator/admin; CSRF |
+| PATCH /api/community/moderation/comments/:id | Hide, restore or remove a comment | Moderator/admin; CSRF |
+
+Pages: `/community`, `/achievements`, `/members/:username`, and the expanded `/account` dashboard. New registrations receive a privacy-aware profile row and stable generated username automatically.
