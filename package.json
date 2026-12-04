@@ -5,7 +5,9 @@
   "description": "Civic accessibility mapping and community reporting platform",
   "main": "src/server.js",
   "scripts": {
+    "prestart": "npm run migrate",
     "start": "node src/server.js",
+    "predev": "npm run migrate",
     "dev": "node --watch src/server.js",
     "migrate": "node src/lib/migrate.js",
     "test": "node --test",

@@ -12,10 +12,9 @@ A single-repository civic accessibility platform. It combines a responsive Ukrai
 1. Create a PostgreSQL database and role, for example `wayfinder`.
 2. Copy `.env.example` to `.env` and set `DATABASE_URL` and a random `SESSION_SECRET` of at least 32 characters.
 3. Install dependencies with `npm install`.
-4. Apply all pending SQL migrations with `npm run migrate`.
+4. Start the app using `npm run dev` or `npm start`. Both commands apply pending SQL migrations before starting the server. You can also run `npm run migrate` explicitly to apply migrations without starting the app.
 5. Set `OPENROUTESERVICE_API_KEY` in `.env` to enable server-side address search and route planning. The key is never sent to the browser.
-6. Start the app using npm run dev (development) or npm start.
-7. Open http://localhost:3000.
+6. Open http://localhost:3000.
 
 The Express process serves both the website and `/api` routes. Uploaded images are stored in `uploads/` and are excluded from Git.
 
