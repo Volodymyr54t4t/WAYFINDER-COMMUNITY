@@ -29,6 +29,7 @@ The Express process serves both the website and `/api` routes. Uploaded images a
 | `NODE_ENV` | No | Use `production` to enable secure session cookies |
 | `TRUST_PROXY` | No | Set `true` only behind a trusted HTTPS reverse proxy |
 | `OPENROUTESERVICE_API_KEY` | For address search and route planning | Server-side HeiGIT/OpenRouteService key; never sent to the browser |
+| `DEMO_MODE_ENABLED` | No; defaults to `false` | Enables the isolated synthetic presentation scenario |
 
 ## Pages
 
@@ -143,3 +144,11 @@ Mobility settings affect only relative comparison of available records; they are
 | POST `/api/routes/feedback` | Submit a route barrier as a standard community report | Signed-in; CSRF; rate limited |
 
 Route planning requires `OPENROUTESERVICE_API_KEY`. Run `npm test` for mocked OpenRouteService and persistence-flow checks. The tests do not spend provider quota or write to a real database. For a live smoke check, run the app with the key configured and request a short route in `/routes`; provider access or quota errors are shown to the user without exposing the key.
+
+## Full ecosystem presentation demo
+
+Set `DEMO_MODE_ENABLED=true` in the local `.env` and restart the Express server. The homepage then shows **«Запустити демонстрацію WAYFINDER»**, which opens `/demo`. The guided scenario offers start, pause, resume, next-event and restart controls. Its ten linked steps update the synthetic map, place list, reports/moderation, community feed, demo profiles, notifications, route comparison, device view, analytics and achievement state.
+
+Demo state is held only in that browser tab's `sessionStorage`; it is never sent to the REST write APIs or PostgreSQL, and exiting the demo clears it. Generated SVG avatars avoid real people's photos. Every synthetic user, contribution, route, obstacle, score and device movement is labelled. Demo confirmations do not mark objects verified or award real reputation. The route lines are illustrative and are not OpenRouteService results or surveyed campus paths. The device screen always states that physical hardware is disconnected.
+
+In production, the demo is off unless `DEMO_MODE_ENABLED=true` is set, and both `/demo` and its navigation entry require a signed-in `admin` session. Keep the flag off in normal production; enable it only for a controlled presentation account. `npm test` includes the demo access policy and complete scenario sequence without a browser, network call or database write.

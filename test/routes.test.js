@@ -16,7 +16,8 @@ const dbPath = require.resolve('../src/lib/db');
 require.cache[dbPath] = {
   id: dbPath, filename: dbPath, loaded: true,
   exports: {
-    query: async (sql) => {
+    query: async (sql, params=[]) => {
+      if (sql.includes('SELECT id,email,display_name,role FROM users WHERE id=$1')) return { rows: [{ id: params[0], email: 'member@example.com', display_name: 'Test Member', role: 'member' }] };
       if (sql.includes('FROM places p')) return { rows: [
         { id:'00000000-0000-4000-8000-000000000011',name:'Пандус громади',category:'ramp',latitude:50.2549,longitude:28.6600,verification_status:'confirmed',last_verified_at:fresh,address:'',accessibility:'accessible',description:'' },
         { id:'00000000-0000-4000-8000-000000000012',name:'Неперевірений ліфт',category:'elevator',latitude:50.2550,longitude:28.6602,verification_status:'new',last_verified_at:null,address:'',accessibility:'unknown',description:'' }
