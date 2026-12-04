@@ -5,6 +5,7 @@ const { pool, query } = require('../lib/db');
 const { requireAuth, requireModerator } = require('../middleware/auth');
 const { imageUpload, verifyImages, filesOf, removeUploadedFiles } = require('../lib/image-upload');
 const { canTransition, labels, noticeTypes } = require('../lib/report-workflow');
+const { sendUserPush } = require('../lib/web-push');
 const router = express.Router();
 
 const reportCategories = [
@@ -106,7 +107,7 @@ router.post('/',reportLimiter(),requireAuth,imageUpload.fields([{name:'photos',m
         VALUES($1,$2,'created',NULL,'new','Звернення надіслано на перевірку.',true) RETURNING id`,[reportId,req.session.user.id]);
       await addNotification(client,req.session.user.id,reportId,event.rows[0].id,'report_received','Звернення отримано','Звернення отримало статус «Нове» і очікує на перевірку.');
       await client.query('COMMIT');committed=true;
-      const report=await readReport(reportId);res.status(201).json({item:report});
+      const report=await readReport(reportId);res.status(201).json({item:report});sendUserPush(req.session.user.id,'Звернення отримано','Звернення очікує на перевірку.','/reports/'+reportId).catch(error=>console.error('Push notification failed:',error.message));
     }catch(error){if(!committed)await client.query('ROLLBACK').catch(()=>{});await removeUploadedFiles(req);next(error);}
     finally{client.release();}
   });
@@ -117,7 +118,7 @@ router.get('/:id([0-9a-fA-F-]{36})',async(req,res,next)=>{
 router.get('/:id([0-9a-fA-F-]{36})/history',requireModerator,async(req,res,next)=>{try{const {rows}=await query(`SELECT e.id,e.event_type,e.status_from,e.status_to,e.comment,e.is_public,e.created_at,u.display_name AS actor FROM report_events e LEFT JOIN users u ON u.id=e.actor_id WHERE e.report_id=$1 ORDER BY e.created_at`,[req.params.id]);res.json({items:rows});}catch(error){next(error);}});
 router.patch('/:id([0-9a-fA-F-]{36})/status',requireModerator,body('status').isIn(reportStatuses).withMessage('Оберіть статус.'),body('comment').optional().trim().isLength({max:2000}).withMessage('Коментар має бути до 2000 символів.'),validateInput,async(req,res,next)=>{
   const client=await pool.connect();try{await client.query('BEGIN');const {rows}=await client.query('SELECT id,created_by,status FROM reports WHERE id=$1 FOR UPDATE',[req.params.id]);if(!rows[0]){await client.query('ROLLBACK');return res.status(404).json({error:'Звернення не знайдено.'});}const old=rows[0].status,nextStatus=req.body.status,comment=(req.body.comment||'').trim();if(!canTransition(old,nextStatus)){await client.query('ROLLBACK');return res.status(409).json({error:'Такий перехід статусу недозволений.'});}if(['needs_info','rejected','resolved','handed_off'].includes(nextStatus)&&comment.length<8){await client.query('ROLLBACK');return res.status(400).json({error:'Додайте пояснення щонайменше з 8 символів.'});}
-    await client.query('UPDATE reports SET status=$1 WHERE id=$2',[nextStatus,req.params.id]);const event=await client.query(`INSERT INTO report_events(report_id,actor_id,event_type,status_from,status_to,comment,is_public) VALUES($1,$2,'status_changed',$3,$4,$5,true) RETURNING id`,[req.params.id,req.session.user.id,old,nextStatus,comment]);const title='Статус звернення змінено: '+labels[nextStatus];const bodyText=comment||'Статус вашого звернення оновлено.';await addNotification(client,rows[0].created_by,req.params.id,event.rows[0].id,noticeTypes[nextStatus]||'in_review',title,bodyText);await client.query('COMMIT');const report=await readReport(req.params.id);res.json({item:report});
+    await client.query('UPDATE reports SET status=$1 WHERE id=$2',[nextStatus,req.params.id]);const event=await client.query(`INSERT INTO report_events(report_id,actor_id,event_type,status_from,status_to,comment,is_public) VALUES($1,$2,'status_changed',$3,$4,$5,true) RETURNING id`,[req.params.id,req.session.user.id,old,nextStatus,comment]);const title='Статус звернення змінено: '+labels[nextStatus];const bodyText=comment||'Статус вашого звернення оновлено.';await addNotification(client,rows[0].created_by,req.params.id,event.rows[0].id,noticeTypes[nextStatus]||'in_review',title,bodyText);await client.query('COMMIT');const report=await readReport(req.params.id);res.json({item:report});sendUserPush(rows[0].created_by,title,bodyText,'/reports/'+req.params.id).catch(error=>console.error('Push notification failed:',error.message));
   }catch(error){await client.query('ROLLBACK').catch(()=>{});next(error);}finally{client.release();}
 });
 router.post('/:id([0-9a-fA-F-]{36})/moderation-notes',requireModerator,body('comment').trim().isLength({min:2,max:2000}).withMessage('Коментар має містити від 2 до 2000 символів.'),validateInput,async(req,res,next)=>{

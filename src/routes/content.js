@@ -83,14 +83,25 @@ router.post('/places', requireAuth, imageUpload.array('photos',5), verifyImages,
   body('description').optional().trim().isLength({max:2000}).withMessage('Опис має містити не більше 2000 символів.'),
   body('address').optional().trim().isLength({max:240}).withMessage('Адреса має містити не більше 240 символів.'),
   body('accessibility').optional().isIn(['accessible','partial','inaccessible','unknown']),
+  body('submission_key').optional().isUUID().withMessage('Ключ надсилання некоректний.'),
   body('accessibility_features').custom(value => { const f=parseFeatures(value); return Array.isArray(f)&&f.length<=featureValues.length&&f.every(v=>featureValues.includes(v)); }).withMessage('Перевірте характеристики доступності.'),
   ...pointRules, valid, async (req,res,next) => {
     const client=await pool.connect();
     try {
       const features=parseFeatures(req.body.accessibility_features);
       await client.query('BEGIN');
-      const {rows}=await client.query(`INSERT INTO places(created_by,name,category,description,address,latitude,longitude,accessibility,verification_status,accessibility_features)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,'new',$9::jsonb) RETURNING id`,[req.session.user.id,req.body.name,req.body.category,req.body.description||'',req.body.address||'',req.body.latitude,req.body.longitude,req.body.accessibility||'unknown',JSON.stringify(features)]);
+      if(req.body.submission_key){
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[req.session.user.id,req.body.submission_key]);
+        const existing=await client.query('SELECT id FROM places WHERE created_by=$1 AND submission_key=$2',[req.session.user.id,req.body.submission_key]);
+        if(existing.rows[0]){
+          await client.query('COMMIT');
+          await Promise.all((req.files||[]).map(f=>fs.unlink(f.path).catch(()=>{})));
+          const item=await query(`${placeSelect} WHERE p.id=$1`,[existing.rows[0].id]);
+          return res.status(200).json({item:{...item.rows[0],photos:imageUrls(item.rows[0].photos)},duplicate:true});
+        }
+      }
+      const {rows}=await client.query(`INSERT INTO places(created_by,name,category,description,address,latitude,longitude,accessibility,verification_status,accessibility_features,submission_key)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,'new',$9::jsonb,$10) RETURNING id`,[req.session.user.id,req.body.name,req.body.category,req.body.description||'',req.body.address||'',req.body.latitude,req.body.longitude,req.body.accessibility||'unknown',JSON.stringify(features),req.body.submission_key||null]);
       await savePlacePhotos(client,rows[0].id,req.session.user.id,req.files);
       await client.query('COMMIT');
       const item=await query(`${placeSelect} WHERE p.id=$1`,[rows[0].id]);

@@ -8,7 +8,8 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "migrate": "node src/lib/migrate.js",
-    "test": "node --test"
+    "test": "node --test",
+    "vapid:generate": "node src/lib/generate-vapid.js"
   },
   "engines": {
     "node": ">=20"
