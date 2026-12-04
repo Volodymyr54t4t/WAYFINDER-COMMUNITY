@@ -174,3 +174,24 @@ img,video,svg{max-width:100%}
  .footer-brand-block{grid-column:auto}
 }
 @media(prefers-reduced-motion:reduce){.sidebar,.button,.feature-card{scroll-behavior:auto;transition:none!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+
+/* Role-specific workspaces and the PWA installation dialog. */
+.role-workspace{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:22px;margin:18px 0}
+.role-workspace h2{margin:4px 0 7px;font:700 17px Manrope;color:var(--navy)}
+.role-workspace p,.admin-role-note p{margin:0;color:var(--muted);font-size:12px;line-height:1.7;max-width:620px}
+.role-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:9px}
+.admin-role-note{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:18px}
+.admin-role-note b{color:var(--navy);font:700 13px Manrope}
+.admin-role-note .button{flex:0 0 auto}
+#pwa-install-dialog{width:min(500px,calc(100vw - 28px));max-height:calc(100dvh - 28px);padding:24px;border:1px solid var(--line);border-radius:16px;color:var(--ink);box-shadow:0 24px 70px #102a4330}
+#pwa-install-dialog::backdrop{background:#0c1e2d99;backdrop-filter:blur(3px)}
+#pwa-install-dialog h2{font:700 21px Manrope;color:var(--navy);margin:18px 0 10px}
+#pwa-install-dialog p{font-size:13px;line-height:1.75;color:#53697c}
+.pwa-dialog-brand{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.pwa-dialog-brand img{width:150px;height:auto;object-fit:contain}
+.pwa-install-status{min-height:0;color:#25745f;font-size:12px;line-height:1.6}
+.pwa-install-status:not(:empty){margin:10px 0;padding:10px 12px;background:var(--mint-pale);border-radius:8px}
+#pwa-install-dialog .form-actions{justify-content:flex-start;flex-wrap:wrap;gap:10px}
+#pwa-install-dialog .button{min-height:44px}
+@media(max-width:760px){.role-workspace{grid-template-columns:1fr;gap:14px}.role-actions{justify-content:flex-start}.admin-role-note{align-items:flex-start;flex-direction:column}}
+@media(max-width:460px){#pwa-install-dialog{padding:19px}.pwa-dialog-brand img{width:132px}.role-actions{align-items:stretch;flex-direction:column}.role-actions .button{width:100%}}
