@@ -16,7 +16,7 @@ app.use('/api/routes',require('./routes/routes'));
 app.use('/api',require('./routes/content'));
 app.use('/uploads',express.static(path.join(__dirname,'../uploads'),{dotfiles:'deny',index:false,maxAge:'1h'}));
 app.use(express.static(path.join(__dirname,'../public'),{index:false}));
-app.get(['/','/map','/routes','/places','/reports','/reports/:id','/community','/achievements','/members/:username','/account','/offline-drafts','/analytics','/admin'],(req,res)=>res.sendFile(path.join(__dirname,'../public/index.html')));
+app.get(['/','/map','/routes','/places','/reports','/reports/:id','/community','/achievements','/members/:username','/account','/offline-drafts','/about','/privacy','/accessibility','/guidelines','/analytics','/admin'],(req,res)=>res.sendFile(path.join(__dirname,'../public/index.html')));
 app.use('/api',(req,res)=>res.status(404).json({error:'API-маршрут не знайдено.'}));
 app.use((err,req,res,next)=>{console.error('Request failed:',err.message);if(err instanceof require('multer').MulterError)return res.status(400).json({error:err.code==='LIMIT_FILE_SIZE'?'Фото має бути не більшим за 5 МБ.':'Не вдалося завантажити фото.'});if(err.message.startsWith('Дозволені формати'))return res.status(400).json({error:err.message});if(!res.headersSent)res.status(500).json({error:'Не вдалося виконати запит. Спробуйте пізніше.'});});
 const port=Number(process.env.PORT)||3000;app.listen(port,()=>console.log(`WAYFINDER COMMUNITY listening on http://localhost:${port}`));

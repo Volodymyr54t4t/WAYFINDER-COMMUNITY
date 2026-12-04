@@ -42,6 +42,7 @@ The Express process serves both the website and `/api` routes. Uploaded images a
 - `/reports` obstacle reports and photo upload
 - `/community` community contribution overview
 - `/account` registration, sign-in and sign-out
+- `/about`, `/privacy`, `/accessibility`, `/guidelines` platform and information pages
 - `/offline-drafts` IndexedDB drafts and authenticated synchronization
 - `/analytics` and `/admin` restricted views for admin accounts
 
@@ -154,3 +155,8 @@ Route planning requires `OPENROUTESERVICE_API_KEY`. Run `npm test` for mocked Op
 Push notifications require HTTPS (localhost is supported for local development), browser permission, and VAPID keys. Copy `.env.example` to `.env`, then run `npm run vapid:generate` to create/update local VAPID keys; the script changes only `.env`, which is git-ignored. Configure `VAPID_SUBJECT` with a valid contact URI in production. Users opt in from `/account`. Push messages are sent for new reports and report status updates.
 
 When supported, the service worker signals an open client to sync. Drafts synchronize only when the app is open, the user is authenticated, and the server is reachable. IndexedDB data remains on the local browser and is not encrypted at rest by this app. The offline fallback page itself works without a server connection; authenticated synchronization needs the server to be reachable.
+
+
+## Official branding assets
+
+The unmodified supplied artwork is stored at `public/assets/branding/wayfinder-community-original.png`. Transparent white and navy wordmarks are used on dark and light surfaces across the sidebar, top bar, dashboard, authentication forms, footer, offline page, loading state and empty states. PWA assets include 192, 256, 384 and 512 px application icons, 192 and 512 px maskable icons, a 180 px Apple touch icon, a 48 px favicon PNG and a 48 px ICO. Manifest colors provide the branded installed-app splash background where the platform generates one.
