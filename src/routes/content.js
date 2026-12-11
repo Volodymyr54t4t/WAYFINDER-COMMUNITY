@@ -73,6 +73,17 @@ router.get('/places', async (req, res, next) => {
     res.json({ items: rows.map(p => ({ ...p, photos: imageUrls(p.photos) })), count: rows.length });
   } catch (error) { next(error); }
 });
+router.get('/open-data/places', async (req,res,next) => {
+  try {
+    const bbox=parseBbox(req.query.bbox),where=[],params=[];
+    if(bbox===false)return res.status(400).json({error:'Координати області карти некоректні.'});
+    if(bbox){const [west,south,east,north]=bbox;params.push(west,south,east,north);where.push(`${west<=east?'(longitude >= $1 AND longitude <= $3)':'(longitude >= $1 OR longitude <= $3)'} AND latitude >= $2 AND latitude <= $4`);}
+    if(req.query.status){const statuses=String(req.query.status).split(',');if(statuses.some(value=>!['yes','limited','no'].includes(value)))return res.status(400).json({error:'Невідоме значення тегу доступності OpenStreetMap.'});params.push(statuses);where.push(`wheelchair_status = ANY($${params.length}::text[])`);}
+    const limit=Math.min(500,Math.max(1,Number.parseInt(req.query.limit,10)||300));params.push(limit);
+    const {rows}=await query(`SELECT osm_type,osm_id,name,place_type,latitude,longitude,wheelchair_status,tags,osm_updated_at,last_seen_at FROM osm_accessibility_places${where.length?' WHERE '+where.join(' AND '):''} ORDER BY name LIMIT $${params.length}`,params);
+    res.set('Cache-Control','public, max-age=120');res.json({items:rows,count:rows.length,source:'OpenStreetMap',attribution:'© OpenStreetMap contributors · ODbL'});
+  } catch(error) { next(error); }
+});
 router.get('/places/:id([0-9a-fA-F-]{36})', async (req,res,next) => {
   try { const { rows }=await query(`${placeSelect} WHERE p.id=$1`,[req.params.id]); if(!rows[0])return res.status(404).json({error:'Об’єкт не знайдено.'});res.json({item:{...rows[0],photos:imageUrls(rows[0].photos)}}); }
   catch(error){next(error);}
@@ -138,5 +149,5 @@ router.get('/geocode',rateLimit({windowMs:15*60*1000,limit:60,standardHeaders:tr
   }catch(error){if(error.name==='TimeoutError'||error.name==='AbortError')return res.status(504).json({error:'Пошук адреси перевищив час очікування.'});next(error);}
 });
 
-router.get('/admin/summary',requireAuth,requireAdmin,async(req,res,next)=>{try{const {rows}=await query("SELECT (SELECT count(*) FROM users)::int AS members,(SELECT count(*) FROM places)::int AS places,(SELECT count(*) FROM reports WHERE status IN ('new','review','needs_info'))::int AS open_reports");res.json(rows[0]);}catch(error){next(error);}});
+router.get('/admin/summary',requireAuth,requireAdmin,async(req,res,next)=>{try{const {rows}=await query(`SELECT (SELECT count(*) FROM users)::int AS members,(SELECT count(*) FROM places)::int AS places,(SELECT count(*) FROM reports WHERE status IN ('new','review','needs_info'))::int AS open_reports,(SELECT count(*) FROM osm_accessibility_places)::int AS osm_places,(SELECT count(*) FROM osm_accessibility_places WHERE wheelchair_status='yes')::int AS osm_wheelchair_yes,(SELECT count(*) FROM osm_accessibility_places WHERE wheelchair_status='limited')::int AS osm_wheelchair_limited,(SELECT count(*) FROM osm_accessibility_places WHERE wheelchair_status='no')::int AS osm_wheelchair_no,(SELECT max(last_seen_at) FROM osm_accessibility_places) AS osm_imported_at`);res.json(rows[0]);}catch(error){next(error);}});
 module.exports=router;

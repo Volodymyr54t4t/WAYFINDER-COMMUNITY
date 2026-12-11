@@ -10,6 +10,7 @@
     "predev": "npm run migrate",
     "dev": "node --watch src/server.js",
     "migrate": "node src/lib/migrate.js",
+    "import:osm": "node scripts/import-osm-accessibility.js",
     "test": "node --test",
     "vapid:generate": "node src/lib/generate-vapid.js"
   },

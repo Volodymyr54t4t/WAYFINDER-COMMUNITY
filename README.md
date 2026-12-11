@@ -159,3 +159,12 @@ When supported, the service worker signals an open client to sync. Drafts synchr
 ## Official branding assets
 
 The unmodified supplied artwork is stored at `public/assets/branding/wayfinder-community-original.png`. Transparent white and navy wordmarks are used on dark and light surfaces across the sidebar, top bar, dashboard, authentication forms, footer, offline page, loading state and empty states. PWA assets include 192, 256, 384 and 512 px application icons, 192 and 512 px maskable icons, a 180 px Apple touch icon, a 48 px favicon PNG and a 48 px ICO. Manifest colors provide the branded installed-app splash background where the platform generates one.
+
+
+## OpenStreetMap accessibility data import
+
+`npm run import:osm` fetches OpenStreetMap features in greater Zhytomyr and nearby suburbs that have an explicit `wheelchair=yes`, `wheelchair=limited`, or `wheelchair=no` tag. Unnamed features are retained with a transparent “Без назви” label and their OSM tag type. It does not infer accessibility from a business category or add ordinary places as accessible. `npm start` first applies migration `006_osm_accessibility_places.sql`; run `npm run import:osm` after that to populate the separate `osm_accessibility_places` table.
+
+Imported features retain their OSM type/id, source tags, source update timestamp, and last-seen timestamp. The import is repeatable and updates existing OSM features by their stable IDs. These rows do not create community accounts, feed activity, reputation, or verified WAYFINDER places. The public read-only endpoint is `GET /api/open-data/places` (optional `bbox=west,south,east,north`, `status=yes|limited|no`, and `limit`). The map labels these as OSM tags; admin analytics counts them separately from user contributions.
+
+The source query covers Zhytomyr and nearby suburbs (50.10–50.40 N, 28.45–28.85 E), uses the public Overpass API (override with `OVERPASS_API_URL` if needed), and requires outbound network access. Attribution: © OpenStreetMap contributors, available under the ODbL. OSM tags are community-mapped data and are not independently verified by WAYFINDER; the stated wheelchair tag alone does not guarantee that an entire venue or route is accessible.
