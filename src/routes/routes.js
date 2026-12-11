@@ -58,21 +58,50 @@ function confidence(infrastructure, barrierCount, distanceKm) {
   return { level: 'low', label: 'Недостатньо перевірених даних', note: `У базі немає актуальних спостережень уздовж маршруту${distanceKm > 0 ? ` довжиною ${distanceKm.toFixed(1)} км` : ''}. Відсутність позначок не означає відсутність перешкод.` };
 }
 
+const maneuverLabels = {
+  0:'Поверніть ліворуч',1:'Поверніть праворуч',2:'Різко поверніть ліворуч',3:'Різко поверніть праворуч',
+  4:'Трохи лівіше',5:'Трохи правіше',6:'Продовжуйте прямо',7:'В’їдьте на кільце',
+  8:'З’їдьте з кільця',9:'Розверніться',10:'Ви прибули до пункту призначення',
+  11:'Почніть рух',12:'Тримайтеся ліворуч',13:'Тримайтеся праворуч'
+};
+
+function routeSteps(feature) {
+  const line = feature.geometry?.coordinates || [];
+  return (feature.properties?.segments || []).flatMap(segment => segment.steps || []).map((step, index) => {
+    const startIndex = Number(step.way_points?.[0]);
+    const point = Number.isInteger(startIndex) ? line[startIndex] : null;
+    const base = maneuverLabels[step.type] || step.instruction || 'Продовжуйте маршрутом';
+    const street = typeof step.name === 'string' && step.name.trim() && step.name !== '-' ? ` на ${step.name.trim().slice(0,120)}` : '';
+    return {
+      number:index+1,
+      instruction:/^(Ви прибули|Почніть)/.test(base) ? base : `${base}${street}`,
+      distance_m:Number.isFinite(Number(step.distance)) ? Number(step.distance) : 0,
+      duration_s:Number.isFinite(Number(step.duration)) ? Number(step.duration) : 0,
+      point:Array.isArray(point) && point.length >= 2 ? [Number(point[0]),Number(point[1])] : null
+    };
+  });
+}
+
 async function nearbyData(line) {
   const b = routeBbox(line);
-  const [places, reports] = await Promise.all([
+  const [places, reports, osm] = await Promise.all([
     query(`SELECT p.id,p.name,p.category,p.latitude,p.longitude,p.verification_status,p.last_verified_at,p.address,p.accessibility,p.description
       FROM places p WHERE p.longitude BETWEEN $1 AND $2 AND p.latitude BETWEEN $3 AND $4 AND p.verification_status <> 'rejected' LIMIT 1000`, [b.west,b.east,b.south,b.north]),
     query(`SELECT r.id,r.title,r.description,r.category,r.latitude,r.longitude,r.status,r.created_at,r.address,r.place_id
       FROM reports r WHERE r.longitude BETWEEN $1 AND $2 AND r.latitude BETWEEN $3 AND $4
-      AND r.status IN ('new','review','confirmed','handed_off','needs_info') ORDER BY r.created_at DESC LIMIT 1000`, [b.west,b.east,b.south,b.north])
+      AND r.status IN ('new','review','confirmed','handed_off','needs_info') ORDER BY r.created_at DESC LIMIT 1000`, [b.west,b.east,b.south,b.north]),
+    query(`SELECT osm_type,osm_id,name,place_type,latitude,longitude,wheelchair_status,last_seen_at
+      FROM osm_accessibility_places WHERE longitude BETWEEN $1 AND $2 AND latitude BETWEEN $3 AND $4
+      AND wheelchair_status IN ('limited','no') LIMIT 1000`, [b.west,b.east,b.south,b.north])
   ]);
   const now = Date.now();
   const nearPlaces = places.rows.map(p => {const position=positionAlongRoute([Number(p.longitude),Number(p.latitude)],line);return { ...p, distance_m: Math.round(position.distance), route_position_m: position.position, kind: 'place', category_label: placeLabels[p.category] || 'Об’єкт' }})
     .filter(p => p.distance_m <= 35).map(p => ({ ...p, recently_verified: p.verification_status === 'confirmed' && p.last_verified_at && now - new Date(p.last_verified_at).getTime() <= 180 * 86400000, href: `/places#place-${p.id}` }));
   const nearReports = reports.rows.map(r => {const position=positionAlongRoute([Number(r.longitude),Number(r.latitude)],line);return { ...r, distance_m: Math.round(position.distance), route_position_m: position.position, kind: 'report', category_label: reportLabels[r.category] || 'Перешкода', recently_verified: false, verification_status: r.status }})
     .filter(r => r.distance_m <= 45).map(r => ({ ...r, href: `/reports/${r.id}` }));
-  return { places: nearPlaces, reports: nearReports };
+  const nearbyOsm = osm.rows.map(p => {const position=positionAlongRoute([Number(p.longitude),Number(p.latitude)],line);return {...p,distance_m:Math.round(position.distance),route_position_m:position.position,kind:'osm',href:`https://www.openstreetmap.org/${encodeURIComponent(p.osm_type)}/${encodeURIComponent(p.osm_id)}`}})
+    .filter(p=>p.distance_m<=60);
+  return { places: nearPlaces, reports: nearReports, osmPlaces:nearbyOsm };
 }
 
 function assess(route, nearby, preferences) {
@@ -114,9 +143,11 @@ function assess(route, nearby, preferences) {
     distance_m: Number(summary.distance || 0), duration_s: Number(summary.duration || 0),
     score,
     quality, verified_infrastructure_count: safePlaces.length, barrier_count: barriers.length,
+    osm_context_count:(nearby.osmPlaces||[]).length, osm_places:nearby.osmPlaces||[],
     unverified_or_outdated_count: staleOrNewPlaces.length,
     places: nearby.places, reports: barriers,
     explanation: comparisonNotes.length ? comparisonNotes.join(' ') : safePlaces.length ? `Поблизу маршруту є ${safePlaces.length} нещодавно підтверджених об’єктів, що показані для довідки.` : 'Поруч із маршрутом поки немає достатньо перевірених спостережень.',
+    steps:routeSteps(route),
     geometry: route.geometry
   };
 }
@@ -139,7 +170,7 @@ router.post('/plan', routeLimiter,
     try {
       const response = await fetch(endpoint, {
         method: 'POST', headers: { Authorization: process.env.OPENROUTESERVICE_API_KEY, 'Content-Type': 'application/json', Accept: 'application/geo+json, application/json' },
-        body: JSON.stringify({ coordinates: [origin,destination], instructions: false, alternative_routes: { target_count: 3, share_factor: 0.6, weight_factor: 1.4 } }),
+        body: JSON.stringify({ coordinates: [origin,destination], instructions: true, alternative_routes: { target_count: 3, share_factor: 0.6, weight_factor: 1.4 } }),
         signal: AbortSignal.timeout(12000)
       });
       if (response.status === 429) return res.status(429).json({ error: 'Сервіс маршрутів досяг ліміту. Спробуйте пізніше.' });
