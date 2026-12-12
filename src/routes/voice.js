@@ -3,10 +3,50 @@ const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const rateLimit = require('express-rate-limit');
 const { body, validationResult } = require('express-validator');
+const multer = require('multer');
 const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
 const speechLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Забагато запитів на озвучення. Спробуйте пізніше.' } });
+const transcriptionLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Забагато голосових пошуків. Спробуйте пізніше або введіть адресу текстом.' } });
+const audioUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 }, fileFilter: (req, file, done) => {
+  const allowed = new Set(['audio/mp4', 'audio/webm', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/aac', 'audio/x-m4a']);
+  if (!allowed.has(String(file.mimetype).split(';')[0].toLowerCase())) return done(new Error('Формат аудіо не підтримується. Спробуйте диктування в іншому браузері.'));
+  done(null, true);
+} });
+
+router.post('/transcribe', transcriptionLimiter, audioUpload.single('audio'), async (req, res) => {
+  if (!process.env.ELEVENLABS_API_KEY) return res.status(503).json({ error: 'Для голосового введення на цьому телефоні потрібен налаштований ELEVENLABS_API_KEY. Введіть адресу текстом.' });
+  if (!req.file?.buffer?.length) return res.status(400).json({ error: 'Запис не отримано. Дозвольте доступ до мікрофона й повторіть.' });
+  try {
+    const form = new FormData();
+    form.append('model_id', process.env.ELEVENLABS_STT_MODEL_ID || 'scribe_v2');
+    form.append('language_code', 'ukr');
+    form.append('tag_audio_events', 'false');
+    form.append('file', new Blob([req.file.buffer], { type: req.file.mimetype }), req.file.originalname || 'wayfinder-voice-input');
+    const response = await fetch('https://api.elevenlabs.io/v1/speech-to-text', {
+      method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY }, body: form, signal: AbortSignal.timeout(20000)
+    });
+    if (!response.ok) {
+      let detail = '';
+      try { const data = await response.json(); detail = String(data?.detail?.message || data?.detail?.status || '').slice(0, 120); } catch {}
+      console.error('ElevenLabs transcription failed:', response.status, detail);
+      return res.status(502).json({ error: response.status === 401 || response.status === 403
+        ? 'ElevenLabs не дозволив розпізнавання. Перевірте права API-ключа на Speech to Text.'
+        : response.status === 402 ? 'У тарифі ElevenLabs немає доступного розпізнавання мовлення або вичерпано ліміт.'
+        : 'Не вдалося розпізнати аудіо через ElevenLabs. Спробуйте ще раз або введіть адресу текстом.' });
+    }
+    const result = await response.json();
+    const text = String(result.text || '').trim().slice(0, 300);
+    if (!text) return res.status(422).json({ error: 'Не вдалося розчути адресу. Спробуйте сказати ще раз чіткіше.' });
+    res.set('Cache-Control', 'no-store');
+    res.json({ text });
+  } catch (error) {
+    if (error.name === 'TimeoutError' || error.name === 'AbortError') return res.status(504).json({ error: 'Розпізнавання триває надто довго. Спробуйте ще раз.' });
+    console.error('Speech transcription unavailable:', error.message);
+    res.status(502).json({ error: 'Не вдалося з’єднатися із сервісом розпізнавання. Перевірте інтернет і спробуйте знову.' });
+  }
+});
 
 router.get('/status', (req, res) => {
   res.set('Cache-Control', 'no-store');
