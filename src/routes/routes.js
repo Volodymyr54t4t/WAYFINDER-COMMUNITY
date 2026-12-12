@@ -93,10 +93,10 @@ async function nearbyData(line) {
       AND r.status IN ('new','review','confirmed','handed_off','needs_info') ORDER BY r.created_at DESC LIMIT 1000`, [b.west,b.east,b.south,b.north]),
     query(`SELECT osm_type,osm_id,name,place_type,latitude,longitude,wheelchair_status,last_seen_at
       FROM osm_accessibility_places WHERE longitude BETWEEN $1 AND $2 AND latitude BETWEEN $3 AND $4
-      AND wheelchair_status IN ('limited','no') LIMIT 1000`, [b.west,b.east,b.south,b.north]),
+      AND wheelchair_status IN ('limited','no') LIMIT 6000`, [b.west,b.east,b.south,b.north]),
     query(`SELECT id,title,kind,address,latitude,longitude,rating_authority,source_rating,notes,assessment,source_url,source_updated_at
       FROM lun_accessibility_records WHERE is_current=TRUE AND longitude BETWEEN $1 AND $2 AND latitude BETWEEN $3 AND $4
-      ORDER BY source_updated_at DESC NULLS LAST LIMIT 1200`, [b.west,b.east,b.south,b.north])
+      ORDER BY source_updated_at DESC NULLS LAST LIMIT 6000`, [b.west,b.east,b.south,b.north])
   ]);
   const now = Date.now();
   const nearPlaces = places.rows.map(p => {const position=positionAlongRoute([Number(p.longitude),Number(p.latitude)],line);return { ...p, distance_m: Math.round(position.distance), route_position_m: position.position, kind: 'place', category_label: placeLabels[p.category] || 'Об’єкт' }})

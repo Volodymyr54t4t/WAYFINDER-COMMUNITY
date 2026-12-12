@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pool } = require('../src/lib/db');
 
-const DATA = path.join(__dirname, '../data/lun-zhytomyr.geojson');
+const DATA = path.join(__dirname, '../data/lun-zhytomyr-oblast.geojson');
 const DICTIONARIES = path.join(__dirname, '../data/lun-dictionaries.json');
 const SNAPSHOT = '2025-12';
 const BATCH_SIZE = 75;
@@ -50,8 +50,11 @@ function toRow(feature, dictionaries) {
 async function importDataset() {
   const [raw, rawDictionaries] = await Promise.all([fs.readFile(DATA, 'utf8'), fs.readFile(DICTIONARIES, 'utf8')]);
   const collection = JSON.parse(raw), dictionaries = JSON.parse(rawDictionaries);
-  if (collection.type !== 'FeatureCollection' || !Array.isArray(collection.features) || collection.features.length < 100) {
-    throw new Error('Локальний набір ЛУН відсутній або має неочікуваний формат.');
+  if (collection.type !== 'FeatureCollection' || !Array.isArray(collection.features) || collection.features.length < 4000) {
+    throw new Error('Локальний набір ЛУН для Житомирської області відсутній або має неочікуваний формат.');
+  }
+  if (collection.features.some(feature => feature.properties?.addressAdminUnitL2 !== 'Житомирська область' || feature.geometry?.type !== 'Point')) {
+    throw new Error('У регіональному наборі знайдено запис не з Житомирської області або непідтримувану геометрію.');
   }
   const rows = collection.features.map(feature => toRow(feature, dictionaries));
   if (new Set(rows.map(row => `${row[0]}:${row[1]}`)).size !== rows.length) throw new Error('У наборі знайдені дублікати зовнішніх ID.');
@@ -80,7 +83,7 @@ async function importDataset() {
         is_current=TRUE,imported_at=now(),last_seen_at=now()`, values);
     }
     await client.query('COMMIT');
-    console.log(`Імпортовано ${rows.length} записів ЛУН для Житомира (${SNAPSHOT}); попередні записи збережені як неактуальні, без видалення.`);
+    console.log(`Імпортовано ${rows.length} записів ЛУН для Житомирської області (${SNAPSHOT}); попередні записи збережені як неактуальні, без видалення.`);
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     throw error;

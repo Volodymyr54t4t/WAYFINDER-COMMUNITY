@@ -8,5 +8,19 @@
   "dataSnapshot": "2025-12",
   "metadataUpdated": "2026-01-12T14:03:08.962985",
   "importedAt": "2026-12-12",
-  "note": "Джерело подає офіційний моніторинг; значення не є підтвердженням WAYFINDER. Місто відфільтроване за addressPostName Житомир та адміністративною одиницею Житомирська область; вилучено явну адресу села Оліївка."
+  "note": "Офіційний зріз грудня 2025 року з десяти GeoJSON-ресурсів, відібраний за addressAdminUnitL2 = Житомирська область. Оцінки джерела не є підтвердженням WAYFINDER. Записи показуються по всій області й зберігають вихідний статус та посилання.",
+  "snapshotCount": 4473,
+  "geographicSelection": "addressAdminUnitL2 exactly Житомирська область",
+  "resourceCounts": {
+    "bombshelters.geojson": 592,
+    "buildings.geojson": 165,
+    "constructions.geojson": 2540,
+    "establishments.geojson": 390,
+    "hotels.geojson": 6,
+    "infrastructure.geojson": 45,
+    "objects.geojson": 183,
+    "others.geojson": 115,
+    "pathways.geojson": 181,
+    "stops.geojson": 256
+  }
 }

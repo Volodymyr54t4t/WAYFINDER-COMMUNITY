@@ -101,7 +101,7 @@ router.get('/lun/metadata', async (req,res,next) => {
       license:'Creative Commons Attribution (CC BY)',licenseUrl:'http://www.opendefinition.org/licenses/cc-by',
       snapshot:'2025-12',count:meta.current_count,latestObservation:meta.latest_observation,
       importedAt:meta.imported_at,byKind:meta.by_kind,bySourceStatus:meta.by_status,
-      note:'Офіційно оприлюднені записи моніторингу джерела. Це не підтвердження актуальності чи перевірка WAYFINDER COMMUNITY.'});
+      note:'Зріз охоплює записи, у яких джерело вказує Житомирську область. Це офіційно оприлюднені оцінки, не підтвердження актуальності чи перевірка WAYFINDER COMMUNITY.'});
   } catch(error) { next(error); }
 });
 router.get('/lun/places', async (req,res,next) => {
@@ -112,12 +112,12 @@ router.get('/lun/places', async (req,res,next) => {
     if(bbox){const [west,south,east,north]=bbox;params.push(west,south,east,north);where.push(`${west<=east?'(longitude >= $1 AND longitude <= $3)':'(longitude >= $1 OR longitude <= $3)'} AND latitude >= $2 AND latitude <= $4`);}
     if(req.query.kind){const kinds=String(req.query.kind).split(',').map(x=>x.trim()).filter(Boolean);if(kinds.length>20||kinds.some(x=>x.length>160))return res.status(400).json({error:'Перевірте фільтр категорій ЛУН.'});params.push(kinds);where.push(`kind = ANY($${params.length}::text[])`);}
     if(req.query.search){const search=String(req.query.search).trim().slice(0,120);params.push('%'+search.replace(/[\\%_]/g,'\\$&')+'%');where.push(`(title ILIKE $${params.length} ESCAPE E'\\\\' OR address ILIKE $${params.length} ESCAPE E'\\\\' OR kind ILIKE $${params.length} ESCAPE E'\\\\')`);}
-    const limit=Math.min(1200,Math.max(1,Number.parseInt(req.query.limit,10)||1200));params.push(limit);
+    const limit=Math.min(6000,Math.max(1,Number.parseInt(req.query.limit,10)||6000));params.push(limit);
     const {rows}=await query(`SELECT source_resource,source_record_id,title,kind,address,locality,latitude,longitude,
       source_rating,rating_authority,notes,source_updated_at,source_url,geometry,assessment,dataset_snapshot
       FROM lun_accessibility_records WHERE ${where.join(' AND ')} ORDER BY kind,title LIMIT $${params.length}`,params);
     res.set('Cache-Control','public, max-age=300');
-    res.json({items:rows,count:rows.length,source:'ЛУН / Мінрозвитку',snapshot:'2025-12'});
+    res.json({items:rows,count:rows.length,source:'ЛУН / Мінрозвитку',snapshot:'2025-12',region:'Житомирська область'});
   } catch(error) { next(error); }
 });
 router.get('/places/:id([0-9a-fA-F-]{36})', async (req,res,next) => {
