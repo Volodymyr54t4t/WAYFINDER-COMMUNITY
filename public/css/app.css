@@ -367,3 +367,4 @@ body{background:linear-gradient(180deg,#f5f8fc 0,#edf3f9 100%);color:var(--ink)}
 .route-advisory{margin-top:10px}
 @media(max-width:700px){.route-map{height:56vh;height:56dvh;min-height:330px;border-radius:14px}.route-map-actions{width:100%}.route-build-cta,.route-active-actions{width:100%}.route-active-actions{gap:9px}.route-active-actions .button{min-height:50px;padding-inline:10px;font-size:13px}.route-wizard-address{flex-direction:column}.route-wizard-address .button{width:100%}.route-wizard-options label{font-size:13px}.route-wizard-actions .button{flex:1}.route-wizard-content{min-height:120px}}
 @media(prefers-reduced-motion:reduce){.route-wizard-enter{animation:none}.route-wizard-progress span,.route-build-cta{transition:none}}
+.route-gps-consent-note{display:block;color:var(--muted);font-size:11px;line-height:1.5;margin-top:-4px}

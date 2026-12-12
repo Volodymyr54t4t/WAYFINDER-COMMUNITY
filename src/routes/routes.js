@@ -85,7 +85,7 @@ function routeSteps(feature) {
 
 async function nearbyData(line) {
   const b = routeBbox(line);
-  const [places, reports, osm] = await Promise.all([
+  const [places, reports, osm, lun] = await Promise.all([
     query(`SELECT p.id,p.name,p.category,p.latitude,p.longitude,p.verification_status,p.last_verified_at,p.address,p.accessibility,p.description
       FROM places p WHERE p.longitude BETWEEN $1 AND $2 AND p.latitude BETWEEN $3 AND $4 AND p.verification_status <> 'rejected' LIMIT 1000`, [b.west,b.east,b.south,b.north]),
     query(`SELECT r.id,r.title,r.description,r.category,r.latitude,r.longitude,r.status,r.created_at,r.address,r.place_id
@@ -93,7 +93,10 @@ async function nearbyData(line) {
       AND r.status IN ('new','review','confirmed','handed_off','needs_info') ORDER BY r.created_at DESC LIMIT 1000`, [b.west,b.east,b.south,b.north]),
     query(`SELECT osm_type,osm_id,name,place_type,latitude,longitude,wheelchair_status,last_seen_at
       FROM osm_accessibility_places WHERE longitude BETWEEN $1 AND $2 AND latitude BETWEEN $3 AND $4
-      AND wheelchair_status IN ('limited','no') LIMIT 1000`, [b.west,b.east,b.south,b.north])
+      AND wheelchair_status IN ('limited','no') LIMIT 1000`, [b.west,b.east,b.south,b.north]),
+    query(`SELECT id,title,kind,address,latitude,longitude,rating_authority,source_rating,notes,assessment,source_url,source_updated_at
+      FROM lun_accessibility_records WHERE is_current=TRUE AND longitude BETWEEN $1 AND $2 AND latitude BETWEEN $3 AND $4
+      ORDER BY source_updated_at DESC NULLS LAST LIMIT 1200`, [b.west,b.east,b.south,b.north])
   ]);
   const now = Date.now();
   const nearPlaces = places.rows.map(p => {const position=positionAlongRoute([Number(p.longitude),Number(p.latitude)],line);return { ...p, distance_m: Math.round(position.distance), route_position_m: position.position, kind: 'place', category_label: placeLabels[p.category] || 'Об’єкт' }})
@@ -102,13 +105,21 @@ async function nearbyData(line) {
     .filter(r => r.distance_m <= 45).map(r => ({ ...r, href: `/reports/${r.id}` }));
   const nearbyOsm = osm.rows.map(p => {const position=positionAlongRoute([Number(p.longitude),Number(p.latitude)],line);return {...p,distance_m:Math.round(position.distance),route_position_m:position.position,kind:'osm',href:`https://www.openstreetmap.org/${encodeURIComponent(p.osm_type)}/${encodeURIComponent(p.osm_id)}`}})
     .filter(p=>p.distance_m<=60);
-  return { places: nearPlaces, reports: nearReports, osmPlaces:nearbyOsm };
+  const lunPlaces = lun.rows.map(p => {
+    const position=positionAlongRoute([Number(p.longitude),Number(p.latitude)],line);
+    const failedCriteria=(Array.isArray(p.assessment)?p.assessment:[]).flatMap(group=>(Array.isArray(group.criteria)?group.criteria:[]).filter(item=>item.value==='ні').map(item=>({category:group.title||'Критерій доступності',title:item.title||'Не відповідає критерію'})));
+    const sourceBarrier=failedCriteria.length>0||/бар’єр|бар'єр|частково безбар/i.test(p.rating_authority||'');
+    return {...p,distance_m:Math.round(position.distance),route_position_m:position.position,failed_criteria:failedCriteria,source_barrier:sourceBarrier,kind:'lun'};
+  }).filter(p=>p.distance_m<=60);
+  const lunIssues=lunPlaces.filter(p=>p.source_barrier);
+  return { places: nearPlaces, reports: nearReports, osmPlaces:nearbyOsm, lunPlaces, lunIssues };
 }
 
 function assess(route, nearby, preferences) {
   const supportiveCategories = new Set(['ramp','elevator','accessible_entry','lowered_curb','tactile_paving','accessible_toilet','crossing','entrance']);
   const safePlaces = nearby.places.filter(p => p.recently_verified && supportiveCategories.has(p.category));
   const barriers = nearby.reports;
+  const sourceIssues = nearby.lunIssues || [];
   const staleOrNewPlaces = nearby.places.filter(p => !p.recently_verified);
   let penalty = 0;
   const comparisonNotes = [];
@@ -118,7 +129,11 @@ function assess(route, nearby, preferences) {
     penalty += (preferences.minimize_issues ? 5 : preferences.avoid_obstacles ? 4 : 2) * mobilityFactor;
     if (preferences.no_stairs && matchesStairs) penalty += 6 * mobilityFactor;
   }
-  if (barriers.length && (preferences.avoid_obstacles || preferences.minimize_issues)) comparisonNotes.push(`Поблизу маршруту є ${barriers.length} активних повідомлень про проблеми.`);
+  for (const item of sourceIssues) {
+    penalty += (preferences.minimize_issues ? 4 : preferences.avoid_obstacles ? 3 : 1) * mobilityFactor;
+  }
+  if (barriers.length && (preferences.avoid_obstacles || preferences.minimize_issues)) comparisonNotes.push(`Поблизу маршруту є ${barriers.length} активних повідомлень спільноти.`);
+  if (sourceIssues.length) comparisonNotes.push(`У моніторингу ЛУН / Мінрозвитку знайдено ${sourceIssues.length} об’єктів із критеріями доступності «ні» поблизу маршруту.`);
   if (preferences.mobility !== 'walking' && barriers.length) comparisonNotes.push('Для вибраного профілю мобільності проблемні повідомлення мають більшу вагу в порівнянні.');
   if (preferences.no_stairs && barriers.some(r => /сход|сходин|ступен/i.test(`${r.title} ${r.description}`))) comparisonNotes.push('Знайдено повідомлення зі згадкою сходів поруч із маршрутом.');
   for (const p of nearby.places.filter(x => x.category === 'obstacle' && x.verification_status === 'confirmed')) {
@@ -139,12 +154,13 @@ function assess(route, nearby, preferences) {
   const score = Math.max(0, 100 - penalty + bonus);
   const summary = route.properties?.summary || {};
   const distanceKm = Number(summary.distance || 0) / 1000;
-  const quality = confidence(safePlaces, barriers.length, distanceKm);
+  const quality = confidence(safePlaces, barriers.length + sourceIssues.length, distanceKm);
   return {
     distance_m: Number(summary.distance || 0), duration_s: Number(summary.duration || 0),
     score,
     quality, verified_infrastructure_count: safePlaces.length, barrier_count: barriers.length,
     osm_context_count:(nearby.osmPlaces||[]).length, osm_places:nearby.osmPlaces||[],
+    lun_context_count:(nearby.lunPlaces||[]).length, lun_issue_count:sourceIssues.length, lun_issues:sourceIssues,
     unverified_or_outdated_count: staleOrNewPlaces.length,
     places: nearby.places, reports: barriers,
     explanation: comparisonNotes.length ? comparisonNotes.join(' ') : safePlaces.length ? `Поблизу маршруту є ${safePlaces.length} нещодавно підтверджених об’єктів, що показані для довідки.` : 'Поруч із маршрутом поки немає достатньо перевірених спостережень.',
