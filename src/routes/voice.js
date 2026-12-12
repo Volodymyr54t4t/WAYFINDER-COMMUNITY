@@ -1,4 +1,6 @@
 const express = require('express');
+const { Readable } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
 const rateLimit = require('express-rate-limit');
 const { body, validationResult } = require('express-validator');
 const { requireAuth } = require('../middleware/auth');
@@ -30,8 +32,11 @@ router.post('/speech', speechLimiter, requireAuth,
         return res.status(response.status === 429 ? 429 : 502).json({ error: response.status === 429 ? 'ElevenLabs тимчасово обмежив озвучення.' : 'ElevenLabs не зміг озвучити підказку. Спробуйте системний голос.' });
       }
       res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-      res.send(Buffer.from(await response.arrayBuffer()));
+      // Forward ElevenLabs audio as it is generated instead of buffering the
+      // complete MP3 in application memory. The API key stays server-side.
+      await pipeline(Readable.fromWeb(response.body), res);
     } catch (error) {
+      if (res.headersSent) return res.destroy(error);
       if (error.name === 'TimeoutError' || error.name === 'AbortError') return res.status(504).json({ error: 'ElevenLabs відповідає надто довго. Спробуйте системний голос.' });
       if (error instanceof TypeError) return res.status(502).json({ error: 'Не вдалося з’єднатися з ElevenLabs. Спробуйте системний голос.' });
       next(error);
