@@ -28,8 +28,22 @@ router.post('/speech', speechLimiter, requireAuth,
         signal: AbortSignal.timeout(12000)
       });
       if (!response.ok) {
-        console.error('ElevenLabs speech returned HTTP', response.status);
-        return res.status(response.status === 429 ? 429 : 502).json({ error: response.status === 429 ? 'ElevenLabs тимчасово обмежив озвучення.' : 'ElevenLabs не зміг озвучити підказку. Спробуйте системний голос.' });
+        let providerMessage = '';
+        try {
+          const details = await response.json();
+          providerMessage = String(details?.detail?.message || details?.detail?.status || details?.message || '').slice(0, 180);
+        } catch {}
+        console.error('ElevenLabs speech failed:', response.status, providerMessage);
+        const message = response.status === 401 || response.status === 403
+          ? 'ElevenLabs відхилив API-ключ або доступ до цього голосу. Перевірте ключ і Voice ID.'
+          : response.status === 402
+            ? 'ElevenLabs вимагає оплату або на акаунті недостатньо кредитів. Поповніть баланс чи змініть тариф.'
+          : response.status === 429
+            ? 'ElevenLabs тимчасово обмежив запити або вичерпано ліміт акаунта.'
+            : response.status === 422
+              ? 'ElevenLabs не прийняв текст, голос або модель. Перевірте Voice ID та модель.'
+              : 'ElevenLabs не зміг створити аудіо (HTTP ' + response.status + '). Перевірте ключ, Voice ID і ліміти акаунта.';
+        return res.status([402, 429].includes(response.status) ? response.status : 502).json({ error: message });
       }
       res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
       // Forward ElevenLabs audio as it is generated instead of buffering the
