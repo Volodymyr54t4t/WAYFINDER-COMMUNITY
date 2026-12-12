@@ -321,3 +321,9 @@ body{background:linear-gradient(180deg,#f5f8fc 0,#edf3f9 100%);color:var(--ink)}
 .wayfinder-point-pin--destination span{background:#16846c}
 .wayfinder-point-pin--report span{background:#bd5f54}
 .wayfinder-point-pin--selected span{background:#6351bd}
+
+.leaflet-control-layers{border:1px solid #d4e0eb!important;border-radius:12px!important;background:rgba(255,255,255,.97)!important;color:#102a43!important;box-shadow:0 5px 18px #102a4330!important;font:650 12px/1.4 'DM Sans',sans-serif!important}
+.leaflet-control-layers-list{margin:4px 8px!important}
+.leaflet-control-layers label{padding:4px 2px;cursor:pointer}
+.leaflet-control-layers input{accent-color:#16846c}
+@media(max-width:600px){.leaflet-control-layers{font-size:11px!important}.leaflet-top .leaflet-control-layers{margin-top:8px;margin-right:8px}}
