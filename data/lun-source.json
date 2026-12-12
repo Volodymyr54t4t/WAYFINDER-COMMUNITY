@@ -1,0 +1,12 @@
+{
+  "source": "Мапа безбар’єрності ЛУН / Мінрозвитку",
+  "datasetId": "546b7215-44f3-42eb-bf16-f74c9883a0b8",
+  "datasetUrl": "https://data.gov.ua/dataset/546b7215-44f3-42eb-bf16-f74c9883a0b8",
+  "apiUrl": "https://data.gov.ua/api/3/action/package_show?id=38997a1f-2e86-4bd7-9054-cd9cd206d825",
+  "license": "Creative Commons Attribution (CC BY)",
+  "licenseUrl": "http://www.opendefinition.org/licenses/cc-by",
+  "dataSnapshot": "2025-12",
+  "metadataUpdated": "2026-01-12T14:03:08.962985",
+  "importedAt": "2026-12-12",
+  "note": "Джерело подає офіційний моніторинг; значення не є підтвердженням WAYFINDER. Місто відфільтроване за addressPostName Житомир та адміністративною одиницею Житомирська область; вилучено явну адресу села Оліївка."
+}

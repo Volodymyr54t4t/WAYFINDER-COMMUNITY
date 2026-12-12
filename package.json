@@ -5,11 +5,12 @@
   "description": "Civic accessibility mapping and community reporting platform",
   "main": "src/server.js",
   "scripts": {
-    "prestart": "npm run migrate",
+    "prestart": "npm run migrate && npm run import:lun",
     "start": "node src/server.js",
-    "predev": "npm run migrate",
+    "predev": "npm run migrate && npm run import:lun",
     "dev": "node --watch src/server.js",
     "migrate": "node src/lib/migrate.js",
+    "import:lun": "node scripts/import-lun-accessibility.js",
     "import:osm": "node scripts/import-osm-accessibility.js",
     "test": "node --test",
     "vapid:generate": "node src/lib/generate-vapid.js"

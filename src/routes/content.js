@@ -84,6 +84,42 @@ router.get('/open-data/places', async (req,res,next) => {
     res.set('Cache-Control','public, max-age=120');res.json({items:rows,count:rows.length,source:'OpenStreetMap',attribution:'© OpenStreetMap contributors · ODbL'});
   } catch(error) { next(error); }
 });
+router.get('/lun/metadata', async (req,res,next) => {
+  try {
+    const [summary,groups,statuses]=await Promise.all([
+      query(`SELECT count(*)::int AS count,count(*) FILTER (WHERE is_current)::int AS current_count,
+        max(imported_at) AS imported_at,max(source_updated_at) AS latest_observation FROM lun_accessibility_records`),
+      query(`SELECT COALESCE(json_object_agg(kind,kind_count),'{}'::json) AS by_kind FROM
+        (SELECT kind,count(*)::int AS kind_count FROM lun_accessibility_records WHERE is_current GROUP BY kind) counts`),
+      query(`SELECT COALESCE(json_object_agg(rating_authority,status_count),'{}'::json) AS by_status FROM
+        (SELECT rating_authority,count(*)::int AS status_count FROM lun_accessibility_records WHERE is_current GROUP BY rating_authority) statuses`)
+    ]);
+    const meta={...summary.rows[0],by_kind:groups.rows[0].by_kind,by_status:statuses.rows[0].by_status};
+    res.set('Cache-Control','public, max-age=300');
+    res.json({source:'Мапа безбар’єрності ЛУН / Міністерство розвитку громад та територій України',
+      datasetUrl:'https://data.gov.ua/dataset/546b7215-44f3-42eb-bf16-f74c9883a0b8',
+      license:'Creative Commons Attribution (CC BY)',licenseUrl:'http://www.opendefinition.org/licenses/cc-by',
+      snapshot:'2025-12',count:meta.current_count,latestObservation:meta.latest_observation,
+      importedAt:meta.imported_at,byKind:meta.by_kind,bySourceStatus:meta.by_status,
+      note:'Офіційно оприлюднені записи моніторингу джерела. Це не підтвердження актуальності чи перевірка WAYFINDER COMMUNITY.'});
+  } catch(error) { next(error); }
+});
+router.get('/lun/places', async (req,res,next) => {
+  try {
+    const where=['is_current=TRUE'],params=[];
+    const bbox=parseBbox(req.query.bbox);
+    if(bbox===false)return res.status(400).json({error:'Координати області карти некоректні.'});
+    if(bbox){const [west,south,east,north]=bbox;params.push(west,south,east,north);where.push(`${west<=east?'(longitude >= $1 AND longitude <= $3)':'(longitude >= $1 OR longitude <= $3)'} AND latitude >= $2 AND latitude <= $4`);}
+    if(req.query.kind){const kinds=String(req.query.kind).split(',').map(x=>x.trim()).filter(Boolean);if(kinds.length>20||kinds.some(x=>x.length>160))return res.status(400).json({error:'Перевірте фільтр категорій ЛУН.'});params.push(kinds);where.push(`kind = ANY($${params.length}::text[])`);}
+    if(req.query.search){const search=String(req.query.search).trim().slice(0,120);params.push('%'+search.replace(/[\\%_]/g,'\\$&')+'%');where.push(`(title ILIKE $${params.length} ESCAPE E'\\\\' OR address ILIKE $${params.length} ESCAPE E'\\\\' OR kind ILIKE $${params.length} ESCAPE E'\\\\')`);}
+    const limit=Math.min(1200,Math.max(1,Number.parseInt(req.query.limit,10)||1200));params.push(limit);
+    const {rows}=await query(`SELECT source_resource,source_record_id,title,kind,address,locality,latitude,longitude,
+      source_rating,rating_authority,notes,source_updated_at,source_url,geometry,assessment,dataset_snapshot
+      FROM lun_accessibility_records WHERE ${where.join(' AND ')} ORDER BY kind,title LIMIT $${params.length}`,params);
+    res.set('Cache-Control','public, max-age=300');
+    res.json({items:rows,count:rows.length,source:'ЛУН / Мінрозвитку',snapshot:'2025-12'});
+  } catch(error) { next(error); }
+});
 router.get('/places/:id([0-9a-fA-F-]{36})', async (req,res,next) => {
   try { const { rows }=await query(`${placeSelect} WHERE p.id=$1`,[req.params.id]); if(!rows[0])return res.status(404).json({error:'Об’єкт не знайдено.'});res.json({item:{...rows[0],photos:imageUrls(rows[0].photos)}}); }
   catch(error){next(error);}

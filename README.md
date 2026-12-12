@@ -12,7 +12,7 @@ A single-repository civic accessibility platform. It combines a responsive Ukrai
 1. Create a PostgreSQL database and role, for example `wayfinder`.
 2. Copy `.env.example` to `.env` and set `DATABASE_URL` and a random `SESSION_SECRET` of at least 32 characters.
 3. Install dependencies with `npm install`.
-4. Start the app using `npm run dev` or `npm start`. Both commands apply pending SQL migrations before starting the server. You can also run `npm run migrate` explicitly to apply migrations without starting the app.
+4. Start the app using `npm run dev` or `npm start`. Both commands apply pending SQL migrations and import the bundled Zhytomyr snapshot of the official LUN accessibility map before starting the server. You can also run `npm run migrate` and `npm run import:lun` explicitly.
 5. Set `OPENROUTESERVICE_API_KEY` in `.env` to enable server-side address search and route planning. The key is never sent to the browser.
 6. Open http://localhost:3000.
 
@@ -35,7 +35,7 @@ The Express process serves both the website and `/api` routes. Uploaded images a
 ## Pages
 
 - `/` Overview and live counts from community records
-- `/map` Leaflet map with OpenStreetMap tiles and database-backed markers
+- `/map` Leaflet map with community markers, OpenStreetMap tags and the separately attributed LUN / Ministry accessibility-monitoring layer for Zhytomyr
 - `/routes` pedestrian route alternatives with a privacy-preserving comparison to nearby, verified community observations
 - `/places` accessibility places, search and add form
 - `/reports` obstacle reports and photo upload
@@ -168,3 +168,9 @@ The unmodified supplied artwork is stored at `public/assets/branding/wayfinder-c
 Imported features retain their OSM type/id, source tags, source update timestamp, and last-seen timestamp. The import is repeatable and updates existing OSM features by their stable IDs. These rows do not create community accounts, feed activity, reputation, or verified WAYFINDER places. The public read-only endpoint is `GET /api/open-data/places` (optional `bbox=west,south,east,north`, `status=yes|limited|no`, and `limit`). The map labels these as OSM tags; admin analytics counts them separately from user contributions.
 
 The source query covers Zhytomyr and nearby suburbs (50.10–50.40 N, 28.45–28.85 E), uses the public Overpass API (override with `OVERPASS_API_URL` if needed), and requires outbound network access. Attribution: © OpenStreetMap contributors, available under the ODbL. OSM tags are community-mapped data and are not independently verified by WAYFINDER; the stated wheelchair tag alone does not guarantee that an entire venue or route is accessible.
+
+## LUN accessibility-monitoring data
+
+Migration `007_lun_accessibility_map.sql` creates a separate, read-only source table. `npm run import:lun` imports 657 Zhytomyr records from the bundled GeoJSON snapshot into that table. `npm start` and `npm run dev` run the import automatically after migrations; the import is repeatable and does not modify or delete user places, reports, profiles or community activity. To refresh the dataset, replace the bundled files in `data/` with a newly filtered snapshot, then run `npm run import:lun`.
+
+The source is the [Ministry of Communities, Territories and Infrastructure Development / LUN Barrier-Free Map dataset](https://data.gov.ua/dataset/546b7215-44f3-42eb-bf16-f74c9883a0b8), published with the [Creative Commons Attribution (CC BY) license](http://www.opendefinition.org/licenses/cc-by). The bundled source snapshot is December 2025. City selection uses the source's Zhytomyr locality and Zhytomyr oblast fields; an obvious Oliyivka village address and a record whose administrative unit incorrectly says Kyiv were excluded. The data includes assessed objects and infrastructure, not only physical obstacles. Source ratings and checklist criteria are displayed as published, remain visually separate from community data, and never become WAYFINDER's `confirmed` status. `GET /api/lun/places` serves the records by map bounds and `GET /api/lun/metadata` provides attribution and counts. Source metadata and selection notes are recorded in `data/lun-source.json`.
