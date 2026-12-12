@@ -185,5 +185,81 @@ router.get('/geocode',rateLimit({windowMs:15*60*1000,limit:60,standardHeaders:tr
   }catch(error){if(error.name==='TimeoutError'||error.name==='AbortError')return res.status(504).json({error:'Пошук адреси перевищив час очікування.'});next(error);}
 });
 
-router.get('/admin/summary',requireAuth,requireAdmin,async(req,res,next)=>{try{const {rows}=await query(`SELECT (SELECT count(*) FROM users)::int AS members,(SELECT count(*) FROM places)::int AS places,(SELECT count(*) FROM reports WHERE status IN ('new','review','needs_info'))::int AS open_reports,(SELECT count(*) FROM osm_accessibility_places)::int AS osm_places,(SELECT count(*) FROM osm_accessibility_places WHERE wheelchair_status='yes')::int AS osm_wheelchair_yes,(SELECT count(*) FROM osm_accessibility_places WHERE wheelchair_status='limited')::int AS osm_wheelchair_limited,(SELECT count(*) FROM osm_accessibility_places WHERE wheelchair_status='no')::int AS osm_wheelchair_no,(SELECT max(last_seen_at) FROM osm_accessibility_places) AS osm_imported_at`);res.json(rows[0]);}catch(error){next(error);}});
+router.get('/admin/summary',requireAuth,requireAdmin,async(req,res,next)=>{
+  const periods={ '30d':30, '90d':90, '12m':365, all:null };
+  const period=Object.hasOwn(periods,req.query.period)?req.query.period:'12m';
+  const since=periods[period]===null?null:new Date(Date.now()-periods[period]*86400000);
+  const unit=period==='30d'||period==='90d'?'day':'month';
+  try {
+    const trendFor=table=>query(`WITH bounds AS (
+        SELECT date_trunc($2,COALESCE($1::timestamptz,(SELECT min(created_at) FROM ${table}),now())) AS first_bucket,
+               date_trunc($2,now()) AS last_bucket
+      ), buckets AS (
+        SELECT generate_series(first_bucket,last_bucket,CASE WHEN $2='day' THEN interval '1 day' ELSE interval '1 month' END) AS bucket FROM bounds
+      ), totals AS (
+        SELECT date_trunc($2,created_at) AS bucket,count(*)::int AS total FROM ${table}
+        WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY 1
+      ) SELECT to_char(b.bucket,CASE WHEN $2='day' THEN 'DD Mon' ELSE 'Mon YY' END) AS label,
+               COALESCE(t.total,0)::int AS value,b.bucket AS date
+        FROM buckets b LEFT JOIN totals t USING(bucket) ORDER BY b.bucket`,[since,unit]);
+    const [totals,roles,profiles,placeCategories,placeStatuses,reportCategories,reportStatuses,usersTrend,placesTrend,reportsTrend,activity,contributors,cities,osm,osmStatuses,lunKinds,lunStatuses,achievementStats,accessibilityFeatures,reportResolution,photoStats] = await Promise.all([
+      query(`SELECT (SELECT count(*) FROM users)::int AS users,
+        (SELECT count(*) FROM places)::int AS places,(SELECT count(*) FROM places WHERE verification_status='confirmed')::int AS confirmed_places,
+        (SELECT count(*) FROM places WHERE verification_status IN ('new','review','needs_update'))::int AS places_needing_review,
+        (SELECT count(*) FROM places WHERE last_verified_at IS NULL OR last_verified_at < now()-interval '180 days')::int AS stale_places,
+        (SELECT count(*) FROM reports)::int AS reports,
+        (SELECT count(*) FROM reports WHERE status IN ('new','review','needs_info'))::int AS open_reports,
+        (SELECT count(*) FROM reports WHERE status='resolved')::int AS resolved_reports,
+        (SELECT count(*) FROM community_events)::int AS events,
+        (SELECT count(*) FROM community_comments WHERE status='active')::int AS comments,
+        (SELECT count(*) FROM community_reactions)::int AS reactions,
+        (SELECT count(*) FROM content_reports WHERE status='pending')::int AS pending_content_reports,
+        (SELECT count(*) FROM notifications)::int AS notifications,
+        (SELECT count(*) FROM notifications WHERE read_at IS NULL)::int AS unread_notifications,
+        (SELECT count(*) FROM push_subscriptions)::int AS push_subscriptions,
+        (SELECT COALESCE(sum(reputation_score),0)::int FROM user_profiles)::int AS reputation_points,
+        (SELECT count(*) FROM user_achievements)::int AS achievements_awarded,
+        (SELECT count(*) FROM place_confirmations)::int AS place_confirmations,
+        (SELECT count(*) FROM lun_accessibility_records WHERE is_current)::int AS lun_records,
+        (SELECT max(imported_at) FROM lun_accessibility_records WHERE is_current) AS lun_imported_at,
+        (SELECT count(*) FROM osm_accessibility_places)::int AS osm_records,
+        (SELECT max(last_seen_at) FROM osm_accessibility_places) AS osm_imported_at`),
+      query(`SELECT role AS label,count(*)::int AS value FROM users GROUP BY role ORDER BY role`),
+      query(`SELECT profile_visibility AS label,count(*)::int AS value FROM user_profiles GROUP BY profile_visibility ORDER BY profile_visibility`),
+      query(`SELECT category AS label,count(*)::int AS value FROM places WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY category ORDER BY value DESC,category`,[since]),
+      query(`SELECT verification_status AS label,count(*)::int AS value FROM places WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY verification_status ORDER BY value DESC,verification_status`,[since]),
+      query(`SELECT category AS label,count(*)::int AS value FROM reports WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY category ORDER BY value DESC,category`,[since]),
+      query(`SELECT status AS label,count(*)::int AS value FROM reports WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY status ORDER BY value DESC,status`,[since]),
+      trendFor('users'),trendFor('places'),trendFor('reports'),
+      query(`SELECT event_type AS label,count(*)::int AS value FROM community_events WHERE ($1::timestamptz IS NULL OR created_at >= $1) GROUP BY event_type ORDER BY value DESC,event_type`,[since]),
+      query(`SELECT u.display_name,p.username,p.city,p.reputation_score,
+        (SELECT count(*)::int FROM places x WHERE x.created_by=u.id) AS places,
+        (SELECT count(*)::int FROM reports x WHERE x.created_by=u.id) AS reports,
+        (SELECT count(*)::int FROM reputation_transactions x WHERE x.user_id=u.id) AS reputation_actions
+        FROM users u JOIN user_profiles p ON p.user_id=u.id
+        WHERE EXISTS(SELECT 1 FROM places x WHERE x.created_by=u.id) OR EXISTS(SELECT 1 FROM reports x WHERE x.created_by=u.id)
+        ORDER BY (SELECT count(*) FROM places x WHERE x.created_by=u.id)+(SELECT count(*) FROM reports x WHERE x.created_by=u.id) DESC,p.reputation_score DESC LIMIT 10`),
+      query(`SELECT COALESCE(NULLIF(btrim(city),''),'Не вказано') AS label,count(*)::int AS value FROM user_profiles GROUP BY 1 ORDER BY value DESC,label LIMIT 12`),
+      query(`SELECT count(*)::int AS count,count(*) FILTER(WHERE wheelchair_status='yes')::int AS yes,
+        count(*) FILTER(WHERE wheelchair_status='limited')::int AS limited,count(*) FILTER(WHERE wheelchair_status='no')::int AS no FROM osm_accessibility_places`),
+      query(`SELECT wheelchair_status AS label,count(*)::int AS value FROM osm_accessibility_places GROUP BY wheelchair_status ORDER BY value DESC`),
+      query(`SELECT kind AS label,count(*)::int AS value FROM lun_accessibility_records WHERE is_current GROUP BY kind ORDER BY value DESC,kind LIMIT 12`),
+      query(`SELECT COALESCE(NULLIF(rating_authority,''),'Не зазначено') AS label,count(*)::int AS value FROM lun_accessibility_records WHERE is_current GROUP BY 1 ORDER BY value DESC LIMIT 8`),
+      query(`SELECT a.name AS label,count(*)::int AS value FROM user_achievements ua JOIN achievements a ON a.id=ua.achievement_id GROUP BY a.name ORDER BY value DESC,a.name`),
+      query(`SELECT f.feature AS label,count(*)::int AS value FROM places p CROSS JOIN LATERAL jsonb_array_elements_text(p.accessibility_features) AS f(feature) WHERE ($1::timestamptz IS NULL OR p.created_at >= $1) GROUP BY f.feature ORDER BY value DESC,f.feature`,[since]),
+      query(`SELECT count(*) FILTER(WHERE r.status='resolved' AND e.created_at IS NOT NULL)::int AS resolved_with_time,
+        round(avg(EXTRACT(epoch FROM e.created_at-r.created_at)/86400.0) FILTER(WHERE r.status='resolved'),1) AS avg_days_to_resolve,
+        count(*) FILTER(WHERE r.status IN ('new','review','needs_info') AND r.created_at<now()-interval '7 days')::int AS open_over_7_days,
+        count(*) FILTER(WHERE r.status IN ('new','review','needs_info') AND r.created_at<now()-interval '30 days')::int AS open_over_30_days
+        FROM reports r LEFT JOIN LATERAL(SELECT min(created_at) AS created_at FROM report_events WHERE report_id=r.id AND status_to='resolved') e ON true`),
+      query(`SELECT (SELECT count(*)::int FROM place_photos) AS place_photos,(SELECT count(*)::int FROM report_photos) AS report_photos`)
+    ]);
+    res.set('Cache-Control','private, no-store');
+    res.json({period,since,totals:totals.rows[0],roles:roles.rows,profiles:profiles.rows,placeCategories:placeCategories.rows,placeStatuses:placeStatuses.rows,
+      reportCategories:reportCategories.rows,reportStatuses:reportStatuses.rows,trends:{users:usersTrend.rows,places:placesTrend.rows,reports:reportsTrend.rows},
+      activity:activity.rows,contributors:contributors.rows,cities:cities.rows,osm:osm.rows[0],osmStatuses:osmStatuses.rows,
+      lunKinds:lunKinds.rows,lunStatuses:lunStatuses.rows,achievementStats:achievementStats.rows,accessibilityFeatures:accessibilityFeatures.rows,reportResolution:reportResolution.rows[0],photos:photoStats.rows[0],generatedAt:new Date().toISOString(),
+      notes:{source:'Поточні записи PostgreSQL; зовнішні джерела показано окремо.',routes:'Побудовані маршрути не зберігаються, тому їх використання не підраховується.',activity:'Перегляди сторінок та кліки не збираються.'}});
+  } catch(error) { next(error); }
+});
 module.exports=router;
