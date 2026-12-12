@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'wayfinder-shell-v23';
+const CACHE = 'wayfinder-shell-v24';
 const SHELL = [
   '/', '/offline.html', '/css/app.css', '/js/app.js', '/js/pwa.js',
   '/js/info-pages.js', '/manifest.webmanifest', '/favicon/favicon.ico',
