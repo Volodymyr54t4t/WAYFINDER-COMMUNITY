@@ -28,6 +28,9 @@ The Express process serves both the website and `/api` routes. Uploaded images a
 | `NODE_ENV` | No | Use `production` to enable secure session cookies |
 | `TRUST_PROXY` | No | Set `true` only behind a trusted HTTPS reverse proxy |
 | `OPENROUTESERVICE_API_KEY` | For address search and route planning | Server-side HeiGIT/OpenRouteService key; never sent to the browser |
+| `ELEVENLABS_API_KEY` | Optional | Server-side ElevenLabs key for spoken route guidance; never sent to the browser |
+| `ELEVENLABS_VOICE_ID` | Optional | Ukrainian-capable voice ID from ElevenLabs; required together with the API key |
+| `ELEVENLABS_MODEL_ID` | Optional | Speech model; defaults to `eleven_multilingual_v2` |
 | `VAPID_PUBLIC_KEY` | Optional | Web Push application server public key |
 | `VAPID_PRIVATE_KEY` | Optional | Web Push application server private key; keep secret |
 | `VAPID_SUBJECT` | For push | Contact URI for Web Push
@@ -137,12 +140,14 @@ Open `/routes` to choose an origin and destination using server-side address sea
 
 The route overlay is matched against existing `places`, active `reports`, and imported OpenStreetMap accessibility tags. Community reports within 45 m are sorted by their approximate position along the route and shown as things to check or work around; place records within 35 m provide infrastructure context. OSM `wheelchair=no` and `limited` tags within 60 m are shown in their own section and are never labeled as confirmed route barriers. Only places marked confirmed within the last 180 days count as verified supportive infrastructure. New, under-review, stale, and rejected place records are never presented as verified; rejected records are omitted. Active community reports are shown as reports, not confirmed physical facts. Completeness is reported as high only when recent verified observations appear on at least 70% of 500 m route sections, with at least two observations and no active reports; partial/insufficient labels describe database coverage, never safety.
 
-Mobility settings affect only relative comparison of available records; they are not sent as constraints to OpenRouteService. Stair avoidance can only respond to existing report/obstacle text that explicitly mentions stairs. The provider still returns ordinary `foot-walking` routes, so no option guarantees step-free access. The numbered step list is navigation guidance, while community reports and OSM tags are separate observations that may be incomplete or outdated. Planned origin, destination and route history are not stored. When someone explicitly reports a route problem, the selected point is stored as the location of a normal community report.
+Mobility settings affect only relative comparison of available records; they are not sent as constraints to OpenRouteService. Stair avoidance can only respond to existing report/obstacle text that explicitly mentions stairs. The provider still returns ordinary `foot-walking` routes, so no option guarantees step-free access. The numbered step list is navigation guidance, while community reports and OSM tags are separate observations that may be incomplete or outdated. After route planning, the user can explicitly grant browser geolocation to follow their live position, read turn instructions aloud, and receive cautious alerts about nearby community reports. GPS coordinates stay in the browser and are not stored by WAYFINDER. ElevenLabs speech is proxied server-side for signed-in users when its key and voice ID are configured; otherwise the browser uses its Ukrainian speech voice when available. Planned origin, destination and route history are not stored. When someone explicitly reports a route problem, the selected point is stored as the location of a normal community report.
 
 | Method and path | Purpose | Access |
 | --- | --- | --- |
 | POST `/api/routes/plan` | Fetch up to three pedestrian alternatives and compare nearby places/reports | Public; CSRF; rate limited |
 | POST `/api/routes/feedback` | Submit a route barrier as a standard community report | Signed-in; CSRF; rate limited |
+| GET `/api/voice/status` | Report whether server-side ElevenLabs voice is configured | Public; no secret returned |
+| POST `/api/voice/speech` | Generate a short route instruction as MP3 | Signed-in; CSRF; rate limited |
 
 Route planning requires `OPENROUTESERVICE_API_KEY`. Run `npm test` for mocked OpenRouteService and persistence-flow checks. The tests do not spend provider quota or write to a real database. For a live smoke check, run the app with the key configured and request a short route in `/routes`; provider access or quota errors are shown to the user without exposing the key.
 

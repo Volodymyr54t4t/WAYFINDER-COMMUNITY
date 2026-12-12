@@ -77,6 +77,7 @@ function routeSteps(feature) {
       instruction:/^(Ви прибули|Почніть)/.test(base) ? base : `${base}${street}`,
       distance_m:Number.isFinite(Number(step.distance)) ? Number(step.distance) : 0,
       duration_s:Number.isFinite(Number(step.duration)) ? Number(step.duration) : 0,
+      point_index:Number.isInteger(startIndex) ? startIndex : null,
       point:Array.isArray(point) && point.length >= 2 ? [Number(point[0]),Number(point[1])] : null
     };
   });

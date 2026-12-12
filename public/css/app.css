@@ -300,6 +300,13 @@ body{background:linear-gradient(180deg,#f5f8fc 0,#edf3f9 100%);color:var(--ink)}
 .route-point-field:has(.route-selected:not(:empty)) .route-map-pick{background:#f2f8fb}
 #dialog:has(#route-point-picker){width:min(760px,calc(100vw - 24px))}
 #dialog .map-picker-frame{height:min(56vh,480px);min-height:300px}
+.route-navigation{display:grid;gap:12px;margin-bottom:14px;padding:17px 19px;border-color:#c9e9df;background:linear-gradient(120deg,#f2fbf8,#fff);box-shadow:0 8px 22px #102a4310}
+.route-navigation-heading{display:flex;align-items:center;gap:12px}.route-navigation-heading h2{margin:0;color:var(--navy);font:750 16px Manrope}.route-navigation-heading p{margin:3px 0 0;color:#60798b;font-size:11px}
+.route-navigation-pulse{width:12px;height:12px;flex:0 0 12px;border-radius:50%;background:#168a6d;box-shadow:0 0 0 5px #168a6d1a}
+.route-nav-instruction{margin:0;padding:12px 14px;border-radius:10px;background:#102a43;color:#fff;font:700 17px/1.45 Manrope,sans-serif}
+.route-navigation-actions{display:flex;gap:8px;flex-wrap:wrap}.route-navigation-actions .button{min-height:42px}
+.route-user-position{background:none;border:0}.route-user-position span{display:block;width:20px;height:20px;margin:4px;border:4px solid #fff;border-radius:50%;background:#1877e8;box-shadow:0 2px 12px #0d3d78a8,0 0 0 2px #1877e8}
+@media(max-width:600px){.route-navigation{padding:14px}.route-nav-instruction{font-size:15px}.route-navigation-actions{display:grid;grid-template-columns:1fr 1fr}.route-navigation-actions #route-nav-stop{grid-column:1/-1}}
 @media(max-width:600px){.map-picker-frame{height:48vh;min-height:260px}.map-add-cta{width:100%;white-space:normal}.page-head:has(.map-add-cta){align-items:stretch;flex-direction:column;gap:12px}.page-head:has(.map-add-cta) .map-add-cta{margin-top:0}}
 
 .lun-marker{background:none!important;border:0!important}.lun-marker span{display:grid;place-items:center;width:23px;height:23px;border:2px solid #fff;border-radius:50%;background:#526ce0;color:#fff;font-size:14px;line-height:1;box-shadow:0 2px 8px #0e265655}
