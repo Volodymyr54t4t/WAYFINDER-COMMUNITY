@@ -312,3 +312,12 @@ body{background:linear-gradient(180deg,#f5f8fc 0,#edf3f9 100%);color:var(--ink)}
 .lun-marker{background:none!important;border:0!important}.lun-marker span{display:grid;place-items:center;width:23px;height:23px;border:2px solid #fff;border-radius:50%;background:#526ce0;color:#fff;font-size:14px;line-height:1;box-shadow:0 2px 8px #0e265655}
 
 .lun-source-summary{margin-top:12px;padding:12px;border:1px solid #dce7f2;border-radius:12px;background:#f7faff;color:#526b83;font-size:11px;line-height:1.5}.lun-source-summary>b{display:block;margin-bottom:7px;color:#102a43;font-size:12px}.lun-source-summary dl{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:0}.lun-source-summary dl>div{display:contents}.lun-source-summary dt{margin:0}.lun-source-summary dd{margin:0;font-weight:750;color:#102a43}
+
+/* Custom Leaflet icons avoid broken default marker-image squares on mobile and desktop. */
+.wayfinder-point-pin{border:0!important;background:transparent!important}
+.wayfinder-point-pin span{display:grid;place-items:center;width:38px;height:38px;border:3px solid #fff;border-radius:50%;background:#3d5dd8;color:#fff;box-shadow:0 3px 12px #102a4366,0 0 0 1px #102a4326;font:800 15px/1 Manrope,sans-serif}
+.wayfinder-point-pin b{font:inherit;color:inherit}
+.wayfinder-point-pin--start span{background:#1764d8}
+.wayfinder-point-pin--destination span{background:#16846c}
+.wayfinder-point-pin--report span{background:#bd5f54}
+.wayfinder-point-pin--selected span{background:#6351bd}
