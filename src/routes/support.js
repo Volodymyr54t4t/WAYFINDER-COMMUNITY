@@ -73,15 +73,15 @@ router.post('/invoices/:id/status', statusLimiter, async (req, res) => {
   if (!ready()) return res.status(503).json({ error: 'Статус платежу недоступний: інтеграцію Speend не налаштовано.' });
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.id)) return res.status(400).json({ error: 'Неправильний ідентифікатор рахунку.' });
   try {
-    const { rows } = await query('SELECT provider_uuid,status FROM crypto_support_payments WHERE public_id=$1', [req.params.id]);
+    const { rows } = await query('SELECT provider_uuid,status,amount_usd FROM crypto_support_payments WHERE public_id=$1', [req.params.id]);
     if (!rows[0]) return res.status(404).json({ error: 'Рахунок не знайдено.' });
-    if (!rows[0].provider_uuid) return res.json({ status: rows[0].status });
+    if (!rows[0].provider_uuid) return res.json({ status: rows[0].status, amount: Number(rows[0].amount_usd) });
     const info = await speendRequest('/payment/info', { uuid: rows[0].provider_uuid });
     const allowedStatuses = new Set(['process','check','wrong_amount_waiting','wrong_amount','paid','paid_over','cancel','locked','refund_processing','refund_failed','refund_success']);
     const status = allowedStatuses.has(String(info.status)) ? String(info.status) : rows[0].status;
     await query('UPDATE crypto_support_payments SET status=$1,provider_status=$1,updated_at=now() WHERE public_id=$2', [status, req.params.id]);
     res.set('Cache-Control', 'no-store');
-    res.json({ status, isFinal: Boolean(info.is_final) });
+    res.json({ status, isFinal: Boolean(info.is_final), amount: Number(rows[0].amount_usd) });
   } catch (error) {
     console.error('Speend payment status check failed:', error.status || '', error.message);
     res.status(502).json({ error: 'Не вдалося перевірити платіж у Speend. Спробуйте ще раз.' });
