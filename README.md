@@ -31,15 +31,21 @@ The Express process serves both the website and `/api` routes. Uploaded images a
 | `ELEVENLABS_API_KEY` | Optional | Server-side ElevenLabs key for spoken route guidance; never sent to the browser |
 | `ELEVENLABS_VOICE_ID` | Optional | Ukrainian-capable voice ID from ElevenLabs; required together with the API key |
 | `ELEVENLABS_MODEL_ID` | Optional | Speech model; defaults to `eleven_multilingual_v2` |
+| `SPEEND_MERCHANT_UUID` | For crypto checkout | Speend merchant UUID; server-side only |
+| `SPEEND_MAIN_API_KEY` | For crypto checkout | Speend main Payments API key; server-side only, never expose in frontend |
+| `PUBLIC_APP_URL` | For Speend return links | Public HTTPS origin, for example `https://wcommunity.cvvgroup.dev` |
 | `VAPID_PUBLIC_KEY` | Optional | Web Push application server public key |
 | `VAPID_PRIVATE_KEY` | Optional | Web Push application server private key; keep secret |
 | `VAPID_SUBJECT` | For push | Contact URI for Web Push
+
+Speend checkout uses the **main Payments API key**, not the separate payouts key. Configure the Speend merchant UUID, the server-side key, and its outbound IP whitelist in the Speend merchant dashboard before enabling real payments. The API key is never sent to the browser.
 
 ## Pages
 
 - `/` Overview and live counts from community records
 - `/map` Leaflet map with community markers, OpenStreetMap tags and the separately attributed LUN / Ministry accessibility-monitoring layer across Zhytomyr Oblast
 - `/routes` pedestrian route alternatives with a privacy-preserving comparison to nearby, verified community observations
+- `/support` Speend crypto support invoices; checkout is enabled only after Speend credentials are configured
 - `/places` accessibility places, search and add form
 - `/reports` obstacle reports and photo upload
 - `/community` community contribution overview
