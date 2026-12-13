@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'wayfinder-shell-v29';
+const CACHE = 'wayfinder-shell-v32';
 const SHELL = [
   '/', '/offline.html', '/css/app.css', '/js/app.js', '/js/pwa.js',
   '/js/info-pages.js', '/manifest.webmanifest', '/favicon/favicon.ico',
@@ -10,7 +10,8 @@ const SHELL = [
   '/assets/branding/wayfinder-community-white.png',
   '/assets/branding/wayfinder-community-navy.png',
   '/assets/branding/wayfinder-mark-white.png',
-  '/assets/branding/wayfinder-mark-navy.png'
+  '/assets/branding/wayfinder-mark-navy.png',
+  '/assets/branding/wayfinder-device-prototype.jpg'
 ];
 
 self.addEventListener('install', event => {
